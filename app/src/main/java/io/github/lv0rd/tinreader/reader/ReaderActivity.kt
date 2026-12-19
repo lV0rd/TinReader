@@ -58,16 +58,19 @@ import org.readium.r2.shared.publication.services.locateProgression
 class ReaderActivity : AppCompatActivity() {
 
     companion object {
-        private const val EXTRA_BOOK_ID = "bookId"
+        internal const val EXTRA_BOOK_ID = "bookId"
+        private const val EXTRA_LOCATOR = "locator"
         private const val NAVIGATOR_TAG = "navigator"
         private const val HIGHLIGHTS_GROUP = "highlights"
         private const val SEARCH_GROUP = "search"
         private const val TTS_GROUP = "tts"
         private const val MENU_HIGHLIGHT = 1001
         private const val MENU_NOTE = 1002
+        private const val MENU_DEFINE = 1003
 
-        fun intent(context: Context, bookId: Long) =
-            Intent(context, ReaderActivity::class.java).putExtra(EXTRA_BOOK_ID, bookId)
+        /** [locatorJson]: open at this place instead of where you left off (from search across books). */
+        fun intent(context: Context, bookId: Long, locatorJson: String? = null) =
+            Intent(context, ReaderActivity::class.java).putExtra(EXTRA_BOOK_ID, bookId).putExtra(EXTRA_LOCATOR, locatorJson)
     }
 
     private val container get() = (application as TinReaderApp).container
@@ -88,18 +91,21 @@ class ReaderActivity : AppCompatActivity() {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
             menu.add(Menu.NONE, MENU_HIGHLIGHT, 0, tr(R.string.highlight))
             menu.add(Menu.NONE, MENU_NOTE, 1, tr(R.string.note))
+            menu.add(Menu.NONE, MENU_DEFINE, 2, tr(R.string.define))
             return true
         }
 
         override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
 
         override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-            if (item.itemId != MENU_HIGHLIGHT && item.itemId != MENU_NOTE) return false
+            if (item.itemId != MENU_HIGHLIGHT && item.itemId != MENU_NOTE && item.itemId != MENU_DEFINE) return false
             val selectable = navigator as? SelectableNavigator ?: return false
             lifecycleScope.launch {
                 val selection = selectable.currentSelection()
                 if (selection != null) {
-                    if (item.itemId == MENU_HIGHLIGHT) {
+                    if (item.itemId == MENU_DEFINE) {
+                        vm.define(selection.locator.text.highlight.orEmpty())
+                    } else if (item.itemId == MENU_HIGHLIGHT) {
                         vm.addHighlight(selection.locator, HighlightColors.first(), note = null)
                     } else {
                         vm.highlightEditor.value = HighlightEditor(
@@ -129,7 +135,7 @@ class ReaderActivity : AppCompatActivity() {
         }
 
         // Readium's navigator fragment is created through a FragmentFactory, which must be set before super.onCreate.
-        val initialLocator = opened.book.locatorJson?.toLocator()
+        val initialLocator = intent.getStringExtra(EXTRA_LOCATOR)?.toLocator() ?: opened.book.locatorJson?.toLocator()
         val navigatorClass: Class<out Fragment>
         if (opened.book.format == "epub") {
             supportFragmentManager.fragmentFactory = EpubNavigatorFactory(opened.publication).createFragmentFactory(
@@ -150,6 +156,11 @@ class ReaderActivity : AppCompatActivity() {
                 ),
             )
             navigatorClass = EpubNavigatorFragment::class.java
+        } else if (opened.book.format == "cbz") {
+            supportFragmentManager.fragmentFactory = org.readium.r2.navigator.image.ImageNavigatorFragment.createFactory(
+                opened.publication, initialLocator, null,
+            )
+            navigatorClass = org.readium.r2.navigator.image.ImageNavigatorFragment::class.java
         } else {
             supportFragmentManager.fragmentFactory = PdfNavigatorFactory(opened.publication, PdfiumEngineProvider())
                 .createFragmentFactory(initialLocator = initialLocator)
@@ -222,7 +233,16 @@ class ReaderActivity : AppCompatActivity() {
                 return false
             }
         })
-        (navigator as? OverflowableNavigator)?.let { navigator.addInputListener(DirectionalNavigationAdapter(it)) }
+        // Edge taps, arrow keys and volume keys turn pages, with or without a slide (your choice).
+        (navigator as? OverflowableNavigator)?.let { nav ->
+            val animated = DirectionalNavigationAdapter(nav, animatedTransition = true)
+            val instant = DirectionalNavigationAdapter(nav, animatedTransition = false)
+            navigator.addInputListener(object : InputListener {
+                private fun pick() = if (vm.settings.value.pageAnimation) animated else instant
+                override fun onTap(event: TapEvent): Boolean = pick().onTap(event)
+                override fun onKey(event: org.readium.r2.navigator.input.KeyEvent): Boolean = pick().onKey(event)
+            })
+        }
 
         (navigator as? DecorableNavigator)?.addDecorationListener(HIGHLIGHTS_GROUP, object : DecorableNavigator.Listener {
             override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
@@ -480,15 +500,29 @@ class ReaderActivity : AppCompatActivity() {
         val overflowable = (if (::navigator.isInitialized) navigator else null) as? OverflowableNavigator
         if (overflowable != null && vm.settings.value.volumeKeys && vm.sheet.value == ReaderSheet.None) {
             when (keyCode) {
-                KeyEvent.KEYCODE_VOLUME_DOWN -> { overflowable.goForward(); return true }
-                KeyEvent.KEYCODE_VOLUME_UP -> { overflowable.goBackward(); return true }
+                KeyEvent.KEYCODE_VOLUME_DOWN -> { overflowable.goForward(animated = vm.settings.value.pageAnimation); return true }
+                KeyEvent.KEYCODE_VOLUME_UP -> { overflowable.goBackward(animated = vm.settings.value.pageAnimation); return true }
             }
         }
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::navigator.isInitialized) vm.resumeStats()
+    }
+
+    override fun onPause() {
+        if (::navigator.isInitialized) vm.pauseStats()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) container.readerRepository.close(bookId)
+        if (isFinishing) {
+            container.readerRepository.close(bookId)
+            // Share your new position and highlights with your other phones, if sync is on.
+            container.appScope.launch { container.sync.syncIfAuto() }
+        }
     }
 }

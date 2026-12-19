@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.painterResource
@@ -124,6 +125,7 @@ fun LibraryScreen(
     themeSettings: AppThemeSettings,
     onThemeChange: (AppThemeSettings) -> Unit,
     onOpen: (Book) -> Unit,
+    onNavigate: (Screen) -> Unit = {},
 ) {
     val books by vm.books.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
@@ -196,6 +198,7 @@ fun LibraryScreen(
                 onAppearance = { appearanceSheet = true; scope.launch { drawerState.close() } },
                 updateReady = updateReady,
                 onAbout = { aboutSheet = true; scope.launch { drawerState.close() } },
+                onNavigate = { s -> onNavigate(s); scope.launch { drawerState.close() } },
             )
         },
     ) {
@@ -347,7 +350,8 @@ fun LibraryScreen(
             onTargetChange = { importShelfId = it },
             onPickFiles = {
                 addSheet = false
-                filePicker.launch(arrayOf("application/epub+zip", "application/pdf", "application/octet-stream"))
+                // Any file: many phones label MOBI, FB2 or comic files with no type at all.
+                filePicker.launch(arrayOf("*/*"))
             },
             onPickFolder = { addSheet = false; folderPicker.launch(null) },
             onDismiss = { addSheet = false },
@@ -478,6 +482,7 @@ private fun LibraryDrawer(
     onAppearance: () -> Unit,
     updateReady: Boolean,
     onAbout: () -> Unit,
+    onNavigate: (Screen) -> Unit,
 ) {
     ModalDrawerSheet(Modifier.width(300.dp)) {
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
@@ -522,6 +527,15 @@ private fun LibraryDrawer(
             }
             item { HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp)) }
             item {
+                NavigationDrawerItem(label = { Text(tr(R.string.search_all_books)) }, icon = { Icon(Icons.AutoMirrored.Filled.ManageSearch, null) }, selected = false, onClick = { onNavigate(Screen.SEARCH) })
+            }
+            item {
+                NavigationDrawerItem(label = { Text(tr(R.string.reading_stats)) }, icon = { Icon(Icons.Default.Insights, null) }, selected = false, onClick = { onNavigate(Screen.STATS) })
+            }
+            item {
+                NavigationDrawerItem(label = { Text(tr(R.string.backup_sync)) }, icon = { Icon(Icons.Default.CloudSync, null) }, selected = false, onClick = { onNavigate(Screen.BACKUP) })
+            }
+            item {
                 NavigationDrawerItem(label = { Text(tr(R.string.library_folders)) }, icon = { Icon(Icons.Default.Folder, null) }, selected = false, onClick = onFolders)
             }
             item {
@@ -535,6 +549,14 @@ private fun LibraryDrawer(
                     selected = false,
                     onClick = onAbout,
                 )
+            }
+            // Online catalogs: tucked away at the bottom, there when you want them.
+            item {
+                TextButton(onClick = { onNavigate(Screen.CATALOGS) }, modifier = Modifier.padding(start = 6.dp, top = 8.dp)) {
+                    Icon(Icons.Default.Public, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr(R.string.catalogs), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

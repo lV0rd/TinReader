@@ -5,7 +5,7 @@
 # TinReader
 
 **A free, open-source ebook reader for Android.**<br>
-EPUB and PDF, shelves you arrange yourself, highlights, read aloud, textured pages.<br>
+EPUB, PDF, MOBI, FB2, TXT and comics, shelves you arrange yourself, highlights, read aloud, stats and sync.<br>
 No ads. No tracking. Nothing locked behind a paywall.
 
 [![Latest release](https://img.shields.io/github/v/release/lV0rd/TinReader?style=for-the-badge&label=version&color=111111)](https://github.com/lV0rd/TinReader/releases/latest)
@@ -36,18 +36,21 @@ check it or improve it.
 <td width="50%" valign="top">
 
 ### 📚 Library
-- **Scan folders**: finds every EPUB and PDF, reads them in place, picks up new ones automatically
+- **Scan folders**: finds every book, reads them in place, picks up new ones automatically
 - **Shelves you control**: create shelves, put books where *you* want, drag them into your own order
 - **Continue reading** card, an **Also reading** row, and finished books highlighted
 - Filters (Reading / Finished / Not started), search, grid, compact or list view
+- **Search in all books** at once, **reading stats**, a **Continue reading** home-screen widget
+- **Backup & sync**: one file, or your own WebDAV (Nextcloud…)
 
 </td>
 <td width="50%" valign="top">
 
 ### 📖 Reading
-- EPUB and PDF, paged or continuous scrolling
+- EPUB, PDF, MOBI/AZW3, FB2, TXT, CBZ/CBR comics, paged or continuous scrolling, page-turn animation
 - Detailed progress: chapter, pages and **time left** from your reading speed
-- **Search in the book**, auto scroll, volume-key page turns
+- **Search in the book**, auto scroll, volume-key page turns (can be turned off)
+- Long-press a word to **define**, **translate** or search it
 - A toolbar you arrange yourself
 
 </td>
@@ -65,7 +68,7 @@ check it or improve it.
 <td valign="top">
 
 ### 🔊 Read aloud & notes
-- **Read aloud** with your phone's voices: the sentence being read is highlighted and pages turn by themselves
+- **Read aloud** with your phone's voices: the sentence being read is highlighted and pages turn by themselves; keeps going with the screen off, with lock-screen controls
 - Highlights and notes in 5 colors, bookmarks
 - Export highlights as Markdown (Obsidian, Keep, Docs…)
 
@@ -74,13 +77,14 @@ check it or improve it.
 </table>
 
 ### 🌍 Languages
-English and **Français**. TinReader follows your phone's language, or pick one just for TinReader in
+English, **Français** and **العربية** (full right-to-left layout). TinReader follows your phone's language, or pick one just for TinReader in
 Settings → Apps → TinReader → Language. Want to add your language? Translate
 [`values/strings.xml`](app/src/main/res/values/strings.xml) and open a pull request.
 
 ### 🔒 Privacy
-The only thing TinReader ever connects to is GitHub, to check for updates (you can turn that off).
-No accounts, no analytics, no ads.
+No accounts, no analytics, no ads. TinReader only goes online when you ask it to: GitHub to check
+for updates (can be turned off), Wiktionary when you tap Define, catalogs you open, and your own
+WebDAV server if you set up sync. Reading stats never leave your phone except in your own backups.
 
 ## Download
 
@@ -102,11 +106,13 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 - [x] Read aloud with sentence highlighting
 - [x] Built-in updater
 - [x] French translation (Français)
-- [ ] Read aloud in the background with lock-screen controls
+- [x] Read aloud in the background with lock-screen controls
+- [x] Sync and backup (WebDAV / Nextcloud / a file)
+- [x] More formats: CBZ/CBR comics, TXT, FB2, MOBI/AZW3 (DRM-free)
+- [x] Dictionary and translate on selection, reading stats, search in all books
+- [x] Online catalogs (OPDS), home-screen widget, Arabic translation
 - [ ] Highlights in PDFs
-- [ ] Sync and backup (WebDAV / Nextcloud / a file)
-- [ ] More formats: CBZ/CBR comics, TXT, FB2, MOBI (DRM-free)
-- [ ] Dictionary and translate on selection, reading stats
+- [ ] Seamless scrolling across chapters
 - [ ] Custom fonts, two-page layout for tablets and foldables
 
 Ideas and bug reports are welcome in [Issues](https://github.com/lV0rd/TinReader/issues).

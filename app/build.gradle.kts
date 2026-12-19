@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.lv0rd.tinreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.7.2"
+        versionCode = 12
+        versionName = "1.0.0"
     }
 
     ksp {
@@ -97,6 +97,12 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-document:$readium")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-navigator:$readium")
     implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:$readium")
+    // Read-aloud controls on the lock screen and in notifications
+    implementation("androidx.media3:media3-session:1.7.1")
+
+    // Comics in RAR archives (.cbr), and the network for sync and catalogs
+    implementation("com.github.junrar:junrar:7.5.5")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // UI
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

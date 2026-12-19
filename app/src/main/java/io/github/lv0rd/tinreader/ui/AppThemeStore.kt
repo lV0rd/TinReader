@@ -38,6 +38,9 @@ class AppThemeStore(context: Context) {
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppThemeSettings> = _settings.asStateFlow()
 
+    /** Re-reads the settings from storage (after restoring a backup). */
+    fun reload() { _settings.value = load() }
+
     fun update(s: AppThemeSettings) {
         _settings.value = s
         sp.edit()

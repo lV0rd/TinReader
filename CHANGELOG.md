@@ -2,6 +2,37 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [1.0.0] - 2026-12-19
+
+The first full release of TinReader.
+
+### Added
+- **More formats**: MOBI and AZW3 (DRM-free Kindle books), FB2 (and .fb2.zip), TXT, and CBZ/CBR comics.
+  MOBI, AZW3, FB2 and TXT are converted to EPUB when you add them, so every reading feature works on
+  them; comics open in a dedicated image viewer. DRM-locked books are detected and explained
+- **Read aloud in the background**: keeps reading with the screen off or in another app, with
+  play/pause controls in the notification, on the lock screen and on Bluetooth headphones
+- **Dictionary on long-press**: select a word and tap **Define** for its meaning (from Wiktionary),
+  plus one-tap **Translate** (with any translation app you have) and **Search the web**
+- **Page-turn animation**, with a switch to turn it off (⋮ menu in the reader)
+- **Reading stats**: time read today and this week, daily streak, books finished per month, pages an
+  hour, most-read books, a 7- and 30-day chart. Stats stay on your phone
+- **Search in all books**: find a word, name or quote across your whole library and jump straight to it
+- **Backup & sync**: save everything (library, shelves, positions, highlights, notes, bookmarks, stats,
+  settings, and optionally the books themselves) to one file and restore it on any phone. Restores
+  merge instead of overwriting. Optional sync through your own WebDAV storage (Nextcloud, ownCloud,
+  a NAS, Koofr…), automatic or on demand
+- **Online catalogs** (OPDS), tucked at the bottom of the side menu: browse and search Project
+  Gutenberg, ManyBooks and Wikisource, or add your own Calibre, Kavita or Komga server; downloads go
+  straight into your library
+- **Continue reading widget** for the home screen: your current book's cover, title and progress,
+  one tap from reading. Follows Material You colors and dark mode
+- **العربية**: TinReader is now fully translated into Arabic, with a complete right-to-left layout
+
+### Changed
+- Folder scans and the file picker now pick up every supported format, not just EPUB and PDF
+- Your sync password is kept out of Android's cloud backups and device transfers
+
 ## [0.7.2] - 2026-12-19
 
 ### Changed

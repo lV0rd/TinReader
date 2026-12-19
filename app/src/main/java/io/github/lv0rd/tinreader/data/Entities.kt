@@ -105,3 +105,13 @@ data class LibraryFolder(
     val name: String,
     val addedAt: Long = System.currentTimeMillis(),
 )
+
+/** Time spent reading one book on one day (local calendar day), for reading stats. Kept if the book is removed. */
+@Entity(tableName = "reading_days", primaryKeys = ["day", "bookId"], indices = [Index("bookId")])
+data class ReadingDay(
+    /** Days since 1970-01-01 in your time zone. */
+    val day: Long,
+    val bookId: Long,
+    val seconds: Long,
+    val pages: Int,
+)

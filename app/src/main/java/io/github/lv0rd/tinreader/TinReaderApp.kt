@@ -37,7 +37,7 @@ class TinReaderApp : Application() {
 /** Simple manual dependency container. */
 class AppContainer(context: Context) {
     val db: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "tinreader.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         .build()
 
     private val httpClient = DefaultHttpClient()
@@ -52,12 +52,16 @@ class AppContainer(context: Context) {
     )
 
     val app: Application = context.applicationContext as Application
+    /** For work that must finish even when a screen closes (saving stats, syncing). */
+    val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     val appTheme = AppThemeStore(context)
     val readerPrefs = ReaderPrefsStore(context)
     val importer = BookImporter(context, this)
     val folderScanner = FolderScanner(context, this)
     val readerRepository = ReaderRepository(this)
     val updater = io.github.lv0rd.tinreader.update.Updater(context)
+    val backup = io.github.lv0rd.tinreader.backup.BackupManager(context, this)
+    val sync = io.github.lv0rd.tinreader.backup.WebDavSync(context, backup)
 
     suspend fun openPublication(file: File): Publication? = openPublication(file.toUrl())
 
@@ -82,5 +86,7 @@ class AppContainer(context: Context) {
     }
 
     suspend fun openPublication(book: Book): Publication? =
-        book.sourceUri?.let { openPublication(Uri.parse(it)) } ?: openPublication(File(book.filePath))
+        // A converted book is read from its converted copy, even if it came from one of your folders.
+        if (book.filePath.isNotEmpty()) openPublication(File(book.filePath))
+        else book.sourceUri?.let { openPublication(Uri.parse(it)) }
 }

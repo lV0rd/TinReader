@@ -26,7 +26,6 @@ data class ScanResult(val found: Int, val added: Int, val failed: Int, val added
  */
 class FolderScanner(private val context: Context, private val container: AppContainer) {
 
-    private val extensions = setOf("epub", "pdf")
     private val scanLock = Mutex()
 
     private data class FoundFile(val uri: Uri, val name: String)
@@ -92,7 +91,7 @@ class FolderScanner(private val context: Context, private val container: AppCont
         }
     }
 
-    /** Walks a folder tree (skipping hidden folders) and returns every EPUB/PDF in it. */
+    /** Walks a folder tree (skipping hidden folders) and returns every book in it. */
     private fun listBooks(treeUri: Uri): List<FoundFile> {
         val result = mutableListOf<FoundFile>()
         val stack = ArrayDeque<String>().apply { add(DocumentsContract.getTreeDocumentId(treeUri)) }
@@ -111,8 +110,8 @@ class FolderScanner(private val context: Context, private val container: AppCont
                     val mime = c.getString(2)
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         if (!name.startsWith(".")) stack.add(id)
-                    } else if (name.substringAfterLast('.', "").lowercase() in extensions ||
-                        mime == "application/epub+zip" || mime == "application/pdf"
+                    } else if (io.github.lv0rd.tinreader.data.convert.Converters.isReadable(name) ||
+                        mime in io.github.lv0rd.tinreader.data.convert.Converters.mimeTypes
                     ) {
                         result += FoundFile(DocumentsContract.buildDocumentUriUsingTree(treeUri, id), name)
                     }

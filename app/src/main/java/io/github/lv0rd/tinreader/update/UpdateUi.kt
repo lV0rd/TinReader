@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.painterResource
@@ -183,14 +184,14 @@ fun AboutSheet(updater: Updater, onShowUpdate: () -> Unit, onDismiss: () -> Unit
                 leadingContent = { Icon(Icons.Default.NewReleases, null) },
                 modifier = Modifier.clip(MaterialTheme.shapes.medium),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                trailingContent = { IconButton(onClick = { openUrl(Updater.RELEASES_PAGE) }) { Icon(Icons.Default.OpenInNew, tr(R.string.open)) } },
+                trailingContent = { IconButton(onClick = { openUrl(Updater.RELEASES_PAGE) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr(R.string.open)) } },
             )
             ListItem(
                 headlineContent = { Text(tr(R.string.source_code)) },
                 supportingContent = { Text(tr(R.string.free_open_source)) },
                 leadingContent = { Icon(Icons.Default.Code, null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                trailingContent = { IconButton(onClick = { openUrl("https://github.com/${Updater.REPO}") }) { Icon(Icons.Default.OpenInNew, tr(R.string.open)) } },
+                trailingContent = { IconButton(onClick = { openUrl("https://github.com/${Updater.REPO}") }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr(R.string.open)) } },
             )
         }
     }

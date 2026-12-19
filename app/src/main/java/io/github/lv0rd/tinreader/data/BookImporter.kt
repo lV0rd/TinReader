@@ -14,6 +14,8 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.cover
 import java.io.File
 import java.util.UUID
+import io.github.lv0rd.tinreader.data.convert.Converters
+import io.github.lv0rd.tinreader.data.convert.DrmException
 
 /** Adds books to the library: either copies a picked file, or references a file in a scanned folder in place. */
 class BookImporter(private val context: Context, private val container: AppContainer) {
@@ -30,12 +32,7 @@ class BookImporter(private val context: Context, private val container: AppConta
     suspend fun import(uri: Uri): Result<Book> = withContext(Dispatchers.IO) {
         runCatching {
             val name = displayName(uri) ?: "book"
-            val ext = name.substringAfterLast('.', "").lowercase().ifBlank { "bin" }
-            val file = File(booksDir, "${UUID.randomUUID()}.$ext")
-
-            val input = context.contentResolver.openInputStream(uri)
-                ?: error(tr(R.string.couldnt_read, name))
-            input.use { inp -> file.outputStream().use { out -> inp.copyTo(out) } }
+            val file = copyIn(uri, name)
 
             val publication = container.openPublication(file)
             if (publication == null) {
@@ -56,6 +53,19 @@ class BookImporter(private val context: Context, private val container: AppConta
     /** File found in a scanned folder: read in place, never copied, never deleted by the app. */
     suspend fun importInPlace(uri: Uri, name: String): Result<Book> = withContext(Dispatchers.IO) {
         runCatching {
+            if (Converters.needsConversion(name)) {
+                // Formats that need converting keep a converted copy; the original stays where it is.
+                val file = copyIn(uri, name)
+                val publication = container.openPublication(file)
+                if (publication == null) { file.delete(); error(tr(R.string.unsupported_file, name)) }
+                try {
+                    return@runCatching addToLibrary(publication, name, filePath = file.absolutePath, sourceUri = uri.toString())
+                } catch (e: Exception) {
+                    file.delete(); throw e
+                } finally {
+                    publication.close()
+                }
+            }
             val publication = container.openPublication(uri) ?: error(tr(R.string.unsupported_file, name))
             try {
                 addToLibrary(publication, name, filePath = "", sourceUri = uri.toString())
@@ -65,10 +75,37 @@ class BookImporter(private val context: Context, private val container: AppConta
         }
     }
 
+    /** Copies a file into the app's storage, converting it first if the reader can't open it as it is. */
+    private fun copyIn(uri: Uri, name: String): File {
+        val id = UUID.randomUUID().toString()
+        val ext = Converters.extension(name).ifBlank { "bin" }
+        val input = context.contentResolver.openInputStream(uri) ?: error(tr(R.string.couldnt_read, name))
+        if (!Converters.needsConversion(name)) {
+            val file = File(booksDir, "$id.$ext")
+            input.use { inp -> file.outputStream().use { out -> inp.copyTo(out) } }
+            return file
+        }
+        val temp = File(context.cacheDir, "$id.$ext")
+        try {
+            input.use { inp -> temp.outputStream().use { out -> inp.copyTo(out) } }
+            return Converters.convert(temp, name, booksDir, id)
+        } catch (e: DrmException) {
+            error(tr(R.string.drm_locked, name))
+        } catch (e: OutOfMemoryError) {
+            error(tr(R.string.unsupported_file, name))
+        } catch (e: Exception) {
+            if (e is IllegalStateException && e.message?.contains(name) == true) throw e
+            error(tr(R.string.unsupported_file, name))
+        } finally {
+            temp.delete()
+        }
+    }
+
     private suspend fun addToLibrary(publication: Publication, name: String, filePath: String, sourceUri: String?): Book {
         val format = when {
             publication.conformsTo(Publication.Profile.EPUB) -> "epub"
             publication.conformsTo(Publication.Profile.PDF) -> "pdf"
+            publication.conformsTo(Publication.Profile.DIVINA) -> "cbz"
             else -> error(tr(R.string.format_not_supported, name))
         }
         val coverFile = publication.cover()?.let { bitmap ->
@@ -90,14 +127,15 @@ class BookImporter(private val context: Context, private val container: AppConta
     /** Removes a book from the library. Only the app's own copies are deleted; files in your folders are left alone. */
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {
         container.db.bookDao().delete(book)
-        if (book.sourceUri == null) File(book.filePath).delete()
-        else excluded.edit().putBoolean(book.sourceUri, true).apply()
+        if (book.filePath.isNotEmpty()) File(book.filePath).delete()
+        if (book.sourceUri != null) excluded.edit().putBoolean(book.sourceUri, true).apply()
         book.coverPath?.let { File(it).delete() }
     }
 
     /** Removes books without excluding them (used when a whole folder is removed). */
     suspend fun forget(book: Book) = withContext(Dispatchers.IO) {
         container.db.bookDao().delete(book)
+        if (book.filePath.isNotEmpty()) File(book.filePath).delete()
         book.coverPath?.let { File(it).delete() }
     }
 

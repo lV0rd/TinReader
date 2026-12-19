@@ -196,11 +196,14 @@ class ReaderViewModel(
             }
             tts = nav
             ttsActive.value = true
+            // Keeps reading with the screen off, with controls on the lock screen.
+            TtsPlayback.start(container.app, nav.asMedia3Player(), book.id) { stopTts() }
             ttsVoices.value = nav.voices.sortedWith(compareBy({ it.requiresNetwork }, { it.language.code }, { it.id.value }))
             ttsJobs = listOf(
                 launch {
                     nav.location.collect { loc ->
                         ttsUtterance.value = loc.utteranceLocator
+                        if (ttsPlaying.value) noteActivity(pageTurned = false)
                     }
                 },
                 launch {
@@ -238,6 +241,7 @@ class ReaderViewModel(
     fun ttsGo(locator: Locator) { tts?.go(locator) }
 
     fun stopTts() {
+        TtsPlayback.stop()
         ttsJobs.forEach { it.cancel() }
         ttsJobs = emptyList()
         tts?.close()
@@ -250,7 +254,57 @@ class ReaderViewModel(
 
     override fun onCleared() {
         stopTts()
+        flushStats()
         super.onCleared()
+    }
+
+    // ---- Reading stats ----
+    // Time between page turns counts as reading (at most 3 minutes per page, so a break doesn't count).
+
+    private var lastActivity = 0L
+    private var pendingSeconds = 0.0
+    private var pendingPages = 0
+
+    fun noteActivity(pageTurned: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastActivity != 0L) pendingSeconds += (now - lastActivity).coerceIn(0L, 180_000L) / 1000.0
+        lastActivity = now
+        if (pageTurned) pendingPages++
+    }
+
+    /** The reader went to the background: stop the clock (read-aloud keeps counting on its own). */
+    fun pauseStats() {
+        if (!ttsPlaying.value) {
+            noteActivity(pageTurned = false)
+            lastActivity = 0L
+        }
+        flushStats()
+    }
+
+    fun resumeStats() { if (lastActivity == 0L) lastActivity = android.os.SystemClock.elapsedRealtime() }
+
+    private fun flushStats() {
+        val seconds = pendingSeconds.toLong()
+        val pages = pendingPages
+        if (seconds <= 0 && pages <= 0) return
+        pendingSeconds -= seconds
+        pendingPages = 0
+        val day = java.time.LocalDate.now().toEpochDay()
+        container.appScope.launch { container.db.statsDao().add(day, book.id, seconds, pages) }
+    }
+
+    // ---- Dictionary ----
+    val lookup = MutableStateFlow<Lookup?>(null)
+    private var lookupJob: Job? = null
+
+    fun define(selection: String) {
+        val word = Dictionary.clean(selection)
+        if (word.isBlank()) return
+        lookupJob?.cancel()
+        lookup.value = Lookup.Loading(word)
+        lookupJob = viewModelScope.launch {
+            lookup.value = Dictionary.lookup(word, publication.metadata.languages.firstOrNull())
+        }
     }
 
     // ---- Search in the book ----
@@ -366,6 +420,7 @@ class ReaderViewModel(
                 container.readerPrefs.secondsPerPage = updated
             }
         }
+        noteActivity(pageTurned = prev != null && page > prev && page - prev <= 3)
         lastPage = page
         lastPageTime = now
     }
@@ -377,6 +432,13 @@ class ReaderViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        // Save reading time every half minute.
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                flushStats()
+            }
+        }
         viewModelScope.launch {
             positionsByResource.value = runCatching { publication.positionsByReadingOrder() }.getOrDefault(emptyList())
         }
@@ -391,6 +453,7 @@ class ReaderViewModel(
                 )
                 // Reaching 99% counts as finished (you can undo it in the library).
                 if (progression >= 0.99) container.db.bookDao().markFinishedIfUnset(book.id)
+                io.github.lv0rd.tinreader.widget.ContinueReadingWidget.refresh(container.app)
             }
         }
     }

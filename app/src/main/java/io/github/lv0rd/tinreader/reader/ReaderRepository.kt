@@ -24,13 +24,13 @@ class ReaderRepository(private val container: AppContainer) {
         if (opened.containsKey(bookId)) return Result.success(Unit)
         val book = container.db.bookDao().get(bookId)
             ?: return Result.failure(IllegalStateException(tr(R.string.book_not_found)))
-        if (book.sourceUri == null && !File(book.filePath).exists()) {
+        if (book.filePath.isNotEmpty() && !File(book.filePath).exists()) {
             return Result.failure(IllegalStateException(tr(R.string.book_file_missing)))
         }
         val publication = container.openPublication(book)
             ?: return Result.failure(
                 IllegalStateException(
-                    if (book.sourceUri != null) tr(R.string.couldnt_open_moved, book.title)
+                    if (book.filePath.isEmpty()) tr(R.string.couldnt_open_moved, book.title)
                     else tr(R.string.couldnt_open_named, book.title)
                 )
             )

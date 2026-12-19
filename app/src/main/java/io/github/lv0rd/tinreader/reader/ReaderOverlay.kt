@@ -176,6 +176,75 @@ fun ReaderOverlay(
     }
 
     editor?.let { HighlightDialog(vm, it) }
+    val lookup by vm.lookup.collectAsStateWithLifecycle()
+    lookup?.let { DictionarySheet(it, onDismiss = { vm.lookup.value = null }) }
+}
+
+/** Long-press a word, then "Define": its meanings, plus shortcuts to translate it or search the web. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DictionarySheet(lookup: Lookup, onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Text(lookup.word, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) }
+            when (lookup) {
+                is Lookup.Loading -> item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(tr(R.string.looking_up))
+                    }
+                }
+                is Lookup.NotFound -> item { Text(tr(R.string.no_definition), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                is Lookup.Offline -> item { Text(tr(R.string.definition_offline), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                is Lookup.Found -> items(lookup.senses) { sense ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            listOf(sense.partOfSpeech, sense.language).filter { it.isNotBlank() }.joinToString(" · "),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        sense.definitions.forEachIndexed { i, d ->
+                            Text("${i + 1}. $d", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+            if (lookup is Lookup.Found) item {
+                Text(tr(R.string.definitions_source), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT)
+                            .setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_PROCESS_TEXT, lookup.word)
+                            .putExtra(android.content.Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+                        runCatching { context.startActivity(android.content.Intent.createChooser(intent, tr(R.string.translate))) }
+                    }) {
+                        Icon(Icons.Default.Translate, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr(R.string.translate))
+                    }
+                    OutlinedButton(onClick = {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH)
+                            .putExtra(android.app.SearchManager.QUERY, lookup.word)
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            runCatching {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://duckduckgo.com/?q=" + android.net.Uri.encode(lookup.word))))
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.TravelExplore, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr(R.string.search_web))
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun ReaderTool.availableFor(vm: ReaderViewModel) = when (this) {
@@ -226,6 +295,7 @@ private fun TopBar(
                         CheckItem(tr(R.string.tap_edges), s.tapToTurn) { vm.updateSettings(s.copy(tapToTurn = it)) }
                     }
                     CheckItem(tr(R.string.volume_keys), s.volumeKeys) { vm.updateSettings(s.copy(volumeKeys = it)) }
+                    CheckItem(tr(R.string.page_animation), s.pageAnimation) { vm.updateSettings(s.copy(pageAnimation = it)) }
                     CheckItem(tr(R.string.keep_screen_on), s.keepScreenOn) { vm.updateSettings(s.copy(keepScreenOn = it)) }
                     CheckItem(tr(R.string.reading_footer), s.footer) { vm.updateSettings(s.copy(footer = it)) }
                     if (s.footer) CheckItem(tr(R.string.clock_in_footer), s.clock) { vm.updateSettings(s.copy(clock = it)) }

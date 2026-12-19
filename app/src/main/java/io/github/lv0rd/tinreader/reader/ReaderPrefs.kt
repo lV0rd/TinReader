@@ -111,6 +111,8 @@ data class ReaderSettings(
     val ttsSpeed: Double = 1.0,
     val ttsPitch: Double = 1.0,
     val ttsVoice: String? = null,
+    /** Pages slide when you tap or press a key to turn them. Off: they change instantly. */
+    val pageAnimation: Boolean = true,
 ) {
     // A textured theme leaves the page color unset: the book's page is then transparent (see ReaderActivity)
     // and the texture drawn behind it shows through.
@@ -131,6 +133,12 @@ data class ReaderSettings(
 class ReaderPrefsStore(context: Context) {
     private val sp = context.getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
+
+    /** Re-reads everything from storage (after restoring a backup). */
+    fun reload() {
+        _settings.value = load()
+        _customThemes.value = loadCustomThemes()
+    }
     val settings: StateFlow<ReaderSettings> = _settings.asStateFlow()
     private val _customThemes = MutableStateFlow(loadCustomThemes())
     val customThemes: StateFlow<List<ReaderColors>> = _customThemes.asStateFlow()
@@ -157,6 +165,7 @@ class ReaderPrefsStore(context: Context) {
             .putFloat("ttsSpeed", s.ttsSpeed.toFloat())
             .putFloat("ttsPitch", s.ttsPitch.toFloat())
             .putString("ttsVoice", s.ttsVoice)
+            .putBoolean("pageAnimation", s.pageAnimation)
             .apply()
     }
 
@@ -233,6 +242,7 @@ class ReaderPrefsStore(context: Context) {
             ttsSpeed = sp.getFloat("ttsSpeed", d.ttsSpeed.toFloat()).toDouble(),
             ttsPitch = sp.getFloat("ttsPitch", d.ttsPitch.toFloat()).toDouble(),
             ttsVoice = sp.getString("ttsVoice", null),
+            pageAnimation = sp.getBoolean("pageAnimation", d.pageAnimation),
         )
     }
 }
