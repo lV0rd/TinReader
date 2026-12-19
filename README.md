@@ -5,6 +5,14 @@ A free, open Android ebook reader. Nothing is locked behind a paywall.
 Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
 
+## Download
+
+Get the latest **TinReader-x.y.z.apk** from [Releases](https://github.com/lV0rd/TinReader/releases/latest)
+and open it on your phone. After that, TinReader updates itself (About & updates in the side menu).
+
+Every release is built and signed automatically by GitHub Actions. Signing certificate SHA-256:
+`30:34:6F:4E:2F:D9:BE:D1:B1:2C:73:61:ED:DF:1D:F8:02:72:A4:F6:30:6D:B8:EB:82:9F:4D:48:52:C0:57:EB`
+
 ## What works in v0.5
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
