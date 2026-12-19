@@ -2,6 +2,19 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.6.1] - 2026-12-19
+
+### Fixed
+- **Opening any book crashed after updating to 0.6.0.** The new transparent page setting used a color
+  value Readium rejects; it now uses a raw CSS override instead
+- Textured themes showed a plain white page (the texture only appeared behind the footer). The page
+  is now cleared properly, including after changing themes
+- Read aloud, which couldn't be reached in 0.6.0 because of the crash, was tested on a phone and works
+
+### Changed
+- Softer default texture strength (45%)
+- Test builds now install as a separate "TinReader Debug" app, so testing never touches your library
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

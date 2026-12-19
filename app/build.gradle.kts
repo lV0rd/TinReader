@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.lv0rd.tinreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.6.1"
     }
 
     ksp {
@@ -46,6 +46,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Test builds install next to the real app instead of replacing it.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = false
             if (releaseStore != null) signingConfig = signingConfigs.getByName("release")

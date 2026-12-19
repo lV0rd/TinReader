@@ -98,7 +98,7 @@ data class ReaderSettings(
     /** Tools on the toolbar, in your order. */
     val toolbar: List<ReaderTool> = listOf(ReaderTool.CONTENTS, ReaderTool.SEARCH, ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.READ_ALOUD, ReaderTool.BOOKMARK),
     /** How strongly page textures show, 0..1. */
-    val textureStrength: Float = 0.6f,
+    val textureStrength: Float = 0.45f,
     /** Read aloud: speed and pitch (1.0 = normal), and the chosen voice (null = the system's default). */
     val ttsSpeed: Double = 1.0,
     val ttsPitch: Double = 1.0,

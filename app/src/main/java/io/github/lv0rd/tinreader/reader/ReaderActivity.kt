@@ -140,8 +140,9 @@ class ReaderActivity : AppCompatActivity() {
                 configuration = EpubNavigatorFragment.Configuration(
                     // The book's default page color is transparent: solid themes set their own color, and
                     // textured themes leave it unset so the texture we draw behind the page shows through.
+                    // (Readium's color type only takes #RRGGBB, so the raw CSS override is used.)
                     readiumCssRsProperties = org.readium.r2.navigator.epub.css.RsProperties(
-                        backgroundColor = org.readium.r2.navigator.epub.css.Color.Hex("transparent"),
+                        overrides = mapOf("--RS__backgroundColor" to "transparent"),
                     ),
                     selectionActionModeCallback = selectionCallback,
                 ),
@@ -391,10 +392,12 @@ class ReaderActivity : AppCompatActivity() {
 
     /**
      * Readium paints its pager and each chapter's web view; clear those so our page background (solid or
-     * textured) shows. Chapters are added as you read, so this runs again whenever the layout changes.
+     * textured) shows. Chapters are added as you read and Readium repaints on settings changes, so this
+     * runs before every frame.
      */
     private fun keepPagesTransparent() {
-        val root = (navigator as? Fragment)?.view ?: return
+        // The container exists from the start; Readium's own views are created inside it a moment later.
+        val root = findViewById<ViewGroup>(R.id.reader_container)
         fun clear(v: View) {
             when (v) {
                 is WebView -> if (v.getTag(R.id.reader_container) == null) {
@@ -407,7 +410,9 @@ class ReaderActivity : AppCompatActivity() {
                 }
             }
         }
-        root.viewTreeObserver.addOnGlobalLayoutListener { clear(root) }
+        // Readium repaints the pager whenever settings change, which needs no new layout, so check before
+        // each frame. It only does work when something has painted a background again.
+        root.viewTreeObserver.addOnPreDrawListener { clear(root); true }
         clear(root)
     }
 
