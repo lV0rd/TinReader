@@ -39,7 +39,12 @@ jobs:
           TINREADER_KEY_ALIAS: tinreader
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          # GitHub's runners sometimes fail to download a Gradle plugin; retry before giving up.
+          for attempt in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "Build attempt $attempt failed, retrying in 30 s"; sleep 30
+          done
           VERSION="${GITHUB_REF_NAME#v}"
           cp app/build/outputs/apk/release/app-release.apk "TinReader-$VERSION.apk"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
