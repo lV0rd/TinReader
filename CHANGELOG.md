@@ -2,6 +2,15 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.7.1] - 2026-12-19
+
+### Changed
+- The side menu and About screen now show the real TinReader logo instead of a plain 本
+- Launcher icon: the mark is a little smaller, with the same breathing room as the logo
+- New dedicated themed-icon layer (Android 13+ themed icons and icon packs that use them), sized to
+  Android's guidelines so it looks crisp next to other themed icons
+- Added a round icon for launchers that ask for one
+
 ## [0.7.0] - 2026-12-19
 
 ### Added

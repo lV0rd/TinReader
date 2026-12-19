@@ -5,6 +5,7 @@ import io.github.lv0rd.tinreader.ui.tr
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -127,9 +129,7 @@ fun AboutSheet(updater: Updater, onShowUpdate: () -> Unit, onDismiss: () -> Unit
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black), contentAlignment = Alignment.Center) {
-                    Text("本", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                }
+                Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(52.dp))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("TinReader", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

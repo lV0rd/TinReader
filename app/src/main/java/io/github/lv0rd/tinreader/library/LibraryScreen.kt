@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -481,10 +483,7 @@ private fun LibraryDrawer(
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
             item {
                 Row(Modifier.padding(16.dp, 12.dp, 16.dp, 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(Color.Black),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("本", color = Color.White, style = MaterialTheme.typography.titleMedium) }
+                    Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(40.dp))
                     Spacer(Modifier.width(12.dp))
                     Text("TinReader", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
