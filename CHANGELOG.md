@@ -2,6 +2,16 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.5.1] - 2026-12-19
+
+### Changed
+- **First officially signed release.** From now on every release is built and signed
+  automatically on GitHub, so updates install straight over each other from About & updates
+- **One-time step if you installed an earlier version:** earlier test builds were signed with a
+  development key, so Android won't install this one over them. Uninstall the old TinReader,
+  install this one, and re-add your folders (folder scanning finds all your books again).
+  This is only needed once
+
 ## [0.5.0] - 2026-12-19
 
 ### Added
