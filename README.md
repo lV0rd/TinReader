@@ -1,69 +1,110 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="TinReader icon">
+
 # TinReader
 
-A free, open Android ebook reader. Nothing is locked behind a paywall.
+**A free, open-source ebook reader for Android.**<br>
+EPUB and PDF, shelves you arrange yourself, highlights, read aloud, textured pages.<br>
+No ads. No tracking. Nothing locked behind a paywall.
 
-Native Kotlin + Jetpack Compose (Material 3), built on the open-source
-[Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
+[![Latest release](https://img.shields.io/github/v/release/lV0rd/TinReader?style=for-the-badge&label=version&color=111111)](https://github.com/lV0rd/TinReader/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/lV0rd/TinReader/total?style=for-the-badge&color=111111)](https://github.com/lV0rd/TinReader/releases)
+[![Stars](https://img.shields.io/github/stars/lV0rd/TinReader?style=for-the-badge&color=111111)](https://github.com/lV0rd/TinReader/stargazers)
+
+[![License: GPL-3.0](https://img.shields.io/github/license/lV0rd/TinReader?style=flat-square&color=555555)](LICENSE)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-555555?style=flat-square&logo=android&logoColor=white)](#download)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Compose-555555?style=flat-square&logo=kotlin&logoColor=white)](#building)
+[![Last commit](https://img.shields.io/github/last-commit/lV0rd/TinReader?style=flat-square&color=555555)](https://github.com/lV0rd/TinReader/commits/main)
+
+<a href="https://github.com/lV0rd/TinReader/releases/latest"><img src="https://img.shields.io/badge/Download%20APK-000000?style=for-the-badge&logo=android&logoColor=white" height="48" alt="Download APK"></a>
+
+</div>
+
+---
+
+## Why TinReader
+
+Most good reader apps hide the features you actually want (themes, sync, highlights, read aloud)
+behind a subscription. TinReader gives you all of it, free, forever, and the code is open so anyone can
+check it or improve it.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### 📚 Library
+- **Scan folders**: finds every EPUB and PDF, reads them in place, picks up new ones automatically
+- **Shelves you control**: create shelves, put books where *you* want, drag them into your own order
+- **Continue reading** card, an **Also reading** row, and finished books highlighted
+- Filters (Reading / Finished / Not started), search, grid, compact or list view
+
+</td>
+<td width="50%" valign="top">
+
+### 📖 Reading
+- EPUB and PDF, paged or continuous scrolling
+- Detailed progress: chapter, pages and **time left** from your reading speed
+- **Search in the book**, auto scroll, volume-key page turns
+- A toolbar you arrange yourself
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🎨 Make it yours
+- 8 color themes and **6 textured pages** (paper, wood, linen, parchment, slate, fabric)
+- Create your own themes, for all books or just one
+- Font, size, spacing, margins, justification
+- App theme: light / dark / AMOLED black, Material You colors
+
+</td>
+<td valign="top">
+
+### 🔊 Read aloud & notes
+- **Read aloud** with your phone's voices: the sentence being read is highlighted and pages turn by themselves
+- Highlights and notes in 5 colors, bookmarks
+- Export highlights as Markdown (Obsidian, Keep, Docs…)
+
+</td>
+</tr>
+</table>
+
+### 🔒 Privacy
+The only thing TinReader ever connects to is GitHub, to check for updates (you can turn that off).
+No accounts, no analytics, no ads.
 
 ## Download
 
-Get the latest **TinReader-x.y.z.apk** from [Releases](https://github.com/lV0rd/TinReader/releases/latest)
-and open it on your phone. After that, TinReader updates itself (About & updates in the side menu).
+1. Download **TinReader-x.y.z.apk** from the [latest release](https://github.com/lV0rd/TinReader/releases/latest).
+2. Open it on your phone and allow installing from your browser or file manager when asked.
+3. That's it. TinReader updates itself from then on (side menu → **About & updates**).
 
-Every release is built and signed automatically by GitHub Actions. Signing certificate SHA-256:
+Every release is built and signed by GitHub Actions from the code in this repository.
+Signing certificate SHA-256:
 `30:34:6F:4E:2F:D9:BE:D1:B1:2C:73:61:ED:DF:1D:F8:02:72:A4:F6:30:6D:B8:EB:82:9F:4D:48:52:C0:57:EB`
 
-## What works in v0.6
-
-See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
-
-**Library**
-- **Scan folders**: pick a folder and TinReader finds every EPUB and PDF in it and its subfolders.
-  Books are read in place (no copies), and new files are picked up automatically on launch or with Rescan
-- Or pick files directly, or "Open with TinReader" from any file manager
-- **Shelves**: import into your main library, then put books on the shelves you create.
-  A book can be on several shelves. Optionally choose a shelf while importing
-- Long-press to select books, then add them to shelves, take them off, or remove them
-- **Your order**: drag shelves into the order you want, and arrange books by hand ("My order" sort);
-  nothing is sorted or placed for you unless you pick a sort
-- Search bar, shelves in a side drawer, **Continue reading** card, filters (All / Reading / Finished / Not started)
-- **Also reading** row for the other books you're reading; finished books (marked by you, or automatically at 99%) lead the rest of the library
-- Grid, compact grid or list view; search; sort (recent / title / author / progress / my order)
-
-**Reading**
-- EPUB (reflowable) and PDF
-- Tap the middle of the screen for menus, tap the edges or use the volume keys to turn pages
-- Remembers your exact position in every book
-- Detailed progress: chapter name, page X of Y in chapter, pages and time left (from your reading speed), chapter marks on the slider, previous/next chapter
-- Optional reading footer (time, chapter, progress); in scroll mode, keep scrolling to move on to the next chapter
-- Read aloud with sentence highlighting (your phone's voices; speed, pitch and voice)
-- Search in the book, auto scroll, and a toolbar you arrange yourself
-
-**Updates**
-- Built-in updater: checks GitHub Releases, shows what's new, downloads and installs (you confirm)
-- Privacy: the only network access is to GitHub, for updates. No tracking or analytics. Automatic checks can be turned off
-- Table of contents
-
-**Highlights, notes, bookmarks**
-- Select text, then **Highlight** or **Note** (5 colors)
-- Tap a highlight to edit its note or color, or to delete it
-- Bookmarks with one tap
-- Export all highlights and notes as Markdown (share to Obsidian, Keep, Docs…)
-
-**Customization**
-- 8 reading themes (Paper, Ivory, Sepia, Linen, Mint, Dusk, Night, Black) and 6 textured ones (paper, wood, linen, parchment, slate, fabric), plus your own, for all books or just one
-- Font, text size, line spacing, margins, justification, paged or continuous scrolling
-- App theme: System / Light / Dark, pure-black AMOLED mode, Material You wallpaper colors or 6 accent colors
-- Keep screen on while reading
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Roadmap
 
-| Phase | Features |
-|---|---|
-| 2 | Text-to-speech read-aloud with sentence highlighting (Readium TTS); in-book full-text search; dictionary / translate on selection; reading stats & streaks |
-| 3 | Sync via WebDAV / Nextcloud / a folder on Google Drive or OneDrive (progress, highlights, bookmarks); backup & restore to a file |
-| 4 | More formats: CBZ/CBR comics, TXT, FB2, MOBI/AZW3 (DRM-free); PDF highlights & annotations; tags; OPDS catalogs (Project Gutenberg, Standard Ebooks, Calibre server) |
-| 5 | Custom fonts (load your own .ttf), page-turn animations, tablet / foldable two-page layout, home-screen widget "continue reading" |
+- [x] Shelves, folder scanning, your own order
+- [x] Themes, textured pages, custom themes
+- [x] Search in book, auto scroll, customizable toolbar
+- [x] Read aloud with sentence highlighting
+- [x] Built-in updater
+- [ ] French translation (in progress)
+- [ ] Read aloud in the background with lock-screen controls
+- [ ] Highlights in PDFs
+- [ ] Sync and backup (WebDAV / Nextcloud / a file)
+- [ ] More formats: CBZ/CBR comics, TXT, FB2, MOBI (DRM-free)
+- [ ] Dictionary and translate on selection, reading stats
+- [ ] Custom fonts, two-page layout for tablets and foldables
+
+Ideas and bug reports are welcome in [Issues](https://github.com/lV0rd/TinReader/issues).
 
 ## Building
 
@@ -81,4 +122,10 @@ TinReader is free software: you can redistribute it and/or modify it under the t
 GNU General Public License as published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version. See [LICENSE](LICENSE).
 
-It uses the [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) (BSD-3-Clause).
+Built on the [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) (BSD-3-Clause).
+
+<div align="center">
+
+If TinReader is useful to you, a ⭐ helps other readers find it.
+
+</div>
