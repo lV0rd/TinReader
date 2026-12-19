@@ -21,6 +21,9 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Releases are rare; a fresh download avoids a stale cache entry breaking the build.
+          cache-disabled: true
 
       - name: Restore signing key
         env:
