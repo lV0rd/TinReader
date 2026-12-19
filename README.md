@@ -5,7 +5,9 @@ A free, open Android ebook reader. Nothing is locked behind a paywall.
 Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
 
-## What works in v0.2
+## What works in v0.3
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
 
 **Library**
 - **Scan folders**: pick a folder and TinReader finds every EPUB and PDF in it and its subfolders.
@@ -16,13 +18,15 @@ Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 - Long-press to select books, then add them to shelves, take them off, or remove them
 - **Your order**: drag shelves into the order you want, and arrange books by hand ("My order" sort);
   nothing is sorted or placed for you unless you pick a sort
-- Cover grid with reading progress, search, sort (recent / title / author / progress / my order)
+- **Continue reading** section for the books you're reading; finished books (marked by you, or automatically at 99%) lead the rest of the library
+- Grid, compact grid or list view; search; sort (recent / title / author / progress / my order)
 
 **Reading**
 - EPUB (reflowable) and PDF
 - Tap the middle of the screen for menus, tap the edges or use the volume keys to turn pages
 - Remembers your exact position in every book
-- Progress slider, chapter name, page number
+- Detailed progress: chapter name, page X of Y in chapter, pages and time left (from your reading speed), chapter marks on the slider, previous/next chapter
+- Optional reading footer; in scroll mode, keep scrolling to move on to the next chapter
 - Table of contents
 
 **Highlights, notes, bookmarks**

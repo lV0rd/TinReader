@@ -1,6 +1,21 @@
 package io.github.lv0rd.tinreader.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Surface
+import io.github.lv0rd.tinreader.data.ShelfWithCount
+import kotlin.math.roundToInt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,19 +52,15 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.LibraryAdd
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +124,8 @@ fun LibraryScreen(
     val snackbar = remember { SnackbarHostState() }
     var searching by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var mainMenu by remember { mutableStateOf(false) }
+    val viewMode by vm.viewMode.collectAsStateWithLifecycle()
     var appearanceSheet by remember { mutableStateOf(false) }
     var addSheet by remember { mutableStateOf(false) }
     var foldersSheet by remember { mutableStateOf(false) }
@@ -145,9 +158,16 @@ fun LibraryScreen(
             when {
                 selecting -> TopAppBar(
                     navigationIcon = { IconButton(onClick = vm::clearSelection) { Icon(Icons.Default.Close, "Cancel selection") } },
-                    title = { Text("${selection.size} selected") },
+                    title = { Text("${selection.size} selected", style = MaterialTheme.typography.titleMedium) },
                     actions = {
                         IconButton(onClick = vm::selectAll) { Icon(Icons.Default.SelectAll, "Select all") }
+                        val allFinished = books.filter { it.id in selection }.all { it.finishedAt != null }
+                        IconButton(onClick = vm::toggleSelectionFinished) {
+                            Icon(
+                                if (allFinished) Icons.Default.RemoveDone else Icons.Default.DoneAll,
+                                if (allFinished) "Mark as not finished" else "Mark as finished",
+                            )
+                        }
                         IconButton(onClick = { shelfPicker = true }) { Icon(Icons.Default.LibraryAdd, "Add to shelves") }
                         if (currentShelfId != null) {
                             IconButton(onClick = vm::removeSelectionFromCurrentShelf) {
@@ -162,12 +182,8 @@ fun LibraryScreen(
                 arranging -> TopAppBar(
                     title = {
                         Column {
-                            Text("Arrange books")
-                            Text(
-                                "Drag the ≡ handle on a cover",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text("Arrange books", style = MaterialTheme.typography.titleMedium)
+                            Text("Drag the ≡ handle on a cover", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     actions = { TextButton(onClick = { vm.arranging.value = false }) { Text("Done") } },
@@ -181,6 +197,7 @@ fun LibraryScreen(
                                 onValueChange = { vm.query.value = it },
                                 placeholder = { Text("Search title or author") },
                                 singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge,
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = Color.Transparent,
                                     unfocusedContainerColor = Color.Transparent,
@@ -188,7 +205,13 @@ fun LibraryScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            Text(currentShelf?.name ?: "Library", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                currentShelf?.name ?: "Library",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     },
                     actions = {
@@ -197,36 +220,60 @@ fun LibraryScreen(
                             searching = !searching
                         }) { Icon(if (searching) Icons.Default.Close else Icons.Default.Search, "Search") }
                         Box {
-                            IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
-                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                                SortMode.entries.forEach { mode ->
+                            IconButton(onClick = { mainMenu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                            DropdownMenu(expanded = mainMenu, onDismissRequest = { mainMenu = false }) {
+                                MenuLabel("View")
+                                ViewMode.entries.forEach { mode ->
                                     DropdownMenuItem(
-                                        text = { Text(mode.label, fontWeight = if (mode == sort) FontWeight.Bold else FontWeight.Normal) },
-                                        trailingIcon = if (mode == sort) ({ Icon(Icons.Default.Check, null) }) else null,
-                                        onClick = { vm.setSort(mode); sortMenu = false },
+                                        text = { Text(mode.label) },
+                                        leadingIcon = { Icon(mode.icon(), null) },
+                                        trailingIcon = if (mode == viewMode) ({ Icon(Icons.Default.Check, null) }) else null,
+                                        onClick = { vm.setViewMode(mode); mainMenu = false },
                                     )
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("Arrange books…") },
+                                    text = { Text("Sort: ${sort.label}") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+                                    onClick = { mainMenu = false; sortMenu = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Arrange books") },
                                     leadingIcon = { Icon(Icons.Default.DragHandle, null) },
-                                    onClick = { vm.startArranging(); sortMenu = false; searching = false },
+                                    onClick = { vm.startArranging(); mainMenu = false; searching = false },
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text("Library folders") },
+                                    leadingIcon = { Icon(Icons.Default.Folder, null) },
+                                    onClick = { mainMenu = false; foldersSheet = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Appearance") },
+                                    leadingIcon = { Icon(Icons.Default.Palette, null) },
+                                    onClick = { mainMenu = false; appearanceSheet = true },
                                 )
                             }
+                            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                                MenuLabel("Sort by")
+                                SortMode.entries.forEach { mode ->
+                                    DropdownMenuItem(
+                                        text = { Text(mode.label) },
+                                        trailingIcon = if (mode == sort) ({ Icon(Icons.Default.Check, null) }) else null,
+                                        onClick = { vm.setSort(mode); sortMenu = false },
+                                    )
+                                }
+                            }
                         }
-                        IconButton(onClick = { foldersSheet = true }) { Icon(Icons.Default.Folder, "Library folders") }
-                        IconButton(onClick = { appearanceSheet = true }) { Icon(Icons.Default.Palette, "Appearance") }
                     },
                 )
             }
         },
         floatingActionButton = {
             if (!selecting && !arranging) {
-                ExtendedFloatingActionButton(
-                    onClick = { importShelfId = null; addSheet = true },
-                    icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text("Add books") },
-                )
+                FloatingActionButton(onClick = { importShelfId = null; addSheet = true }) {
+                    Icon(Icons.Default.Add, "Add books")
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -241,16 +288,17 @@ fun LibraryScreen(
                 onManage = { manageShelves = true },
             )
             busy?.let {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(16.dp, 4.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(16.dp, 4.dp))
             }
             when {
                 books.isEmpty() && query.isNotBlank() -> EmptyState("No books match your search.")
                 books.isEmpty() && currentShelfId != null ->
                     EmptyState("This shelf is empty.\nIn All, long-press books to select them, then tap the add-to-shelf icon.")
-                books.isEmpty() -> EmptyState("Your library is empty.\nTap \"Add books\" to scan a folder or pick files.")
+                books.isEmpty() -> EmptyState("Your library is empty.\nTap + to scan a folder or pick files.")
                 else -> BookGrid(
                     books = books,
+                    viewMode = viewMode,
                     selection = selection,
                     arranging = arranging,
                     onOpen = onOpen,
@@ -331,42 +379,69 @@ fun LibraryScreen(
 }
 
 @Composable
+private fun MenuLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+private fun ViewMode.icon() = when (this) {
+    ViewMode.GRID -> Icons.Default.GridView
+    ViewMode.COMPACT -> Icons.Default.Apps
+    ViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList
+}
+
+@Composable
 private fun ShelfChips(
     totalBooks: Int,
-    shelves: List<io.github.lv0rd.tinreader.data.ShelfWithCount>,
+    shelves: List<ShelfWithCount>,
     currentShelfId: Long?,
     onSelect: (Long?) -> Unit,
     onNewShelf: () -> Unit,
     onManage: () -> Unit,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        item {
-            FilterChip(selected = currentShelfId == null, onClick = { onSelect(null) }, label = { Text("All · $totalBooks") })
-        }
+        item { SmallChip("All  $totalBooks", selected = currentShelfId == null) { onSelect(null) } }
         items(shelves, key = { it.shelf.id }) { s ->
-            FilterChip(
-                selected = currentShelfId == s.shelf.id,
-                onClick = { onSelect(s.shelf.id) },
-                label = { Text("${s.shelf.name} · ${s.bookCount}") },
-            )
+            SmallChip("${s.shelf.name}  ${s.bookCount}", selected = currentShelfId == s.shelf.id) { onSelect(s.shelf.id) }
         }
-        item {
-            AssistChip(onClick = onNewShelf, label = { Text("New shelf") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
-        }
+        item { SmallChip("+ Shelf", selected = false, outlined = true, onClick = onNewShelf) }
         if (shelves.isNotEmpty()) {
-            item {
-                AssistChip(onClick = onManage, label = { Text("Edit") }, leadingIcon = { Icon(Icons.Default.Edit, null, Modifier.size(18.dp)) })
-            }
+            item { SmallChip("Edit", selected = false, outlined = true, onClick = onManage) }
         }
+    }
+}
+
+/** A compact pill, smaller than Material's default chip. */
+@Composable
+private fun SmallChip(label: String, selected: Boolean, outlined: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) colors.secondaryContainer else Color.Transparent,
+        border = if (selected) null else BorderStroke(1.dp, if (outlined) colors.outlineVariant else colors.outline.copy(alpha = 0.5f)),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
 @Composable
 private fun BookGrid(
     books: List<Book>,
+    viewMode: ViewMode,
     selection: Set<Long>,
     arranging: Boolean,
     onOpen: (Book) -> Unit,
@@ -381,31 +456,106 @@ private fun BookGrid(
     }
     val selecting = selection.isNotEmpty()
 
+    // Books you're reading get their own section on top, most recent first. Finished books lead the
+    // rest of the library (latest finished first), then everything else in your chosen sort.
+    // Arranging shows everything in one list.
+    val reading = if (arranging) emptyList() else books.filter { it.lastOpenedAt != null && it.finishedAt == null }.sortedByDescending { it.lastOpenedAt }
+    val rest = if (arranging) local else {
+        books.filter { it.finishedAt != null }.sortedByDescending { it.finishedAt } +
+            books.filter { it.lastOpenedAt == null && it.finishedAt == null }
+    }
+
+    val click: (Book) -> Unit = { book ->
+        when {
+            arranging -> Unit
+            selecting -> onToggle(book.id)
+            else -> onOpen(book)
+        }
+    }
+    val longClick: (Book) -> Unit = { book -> if (!arranging) onToggle(book.id) }
+
+    val (columns, hGap, vGap) = when (viewMode) {
+        ViewMode.GRID -> Triple(GridCells.Adaptive(96.dp), 10.dp, 14.dp)
+        ViewMode.COMPACT -> Triple(GridCells.Adaptive(68.dp), 8.dp, 10.dp)
+        ViewMode.LIST -> Triple(GridCells.Fixed(1), 0.dp, 2.dp)
+    }
+
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 112.dp),
-        contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        columns = columns,
+        contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(hGap),
+        verticalArrangement = Arrangement.spacedBy(vGap),
     ) {
-        items(if (arranging) local else books, key = { it.id }) { book ->
+        if (reading.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "reading-section") {
+                ReadingSection(reading, viewMode, selection, selecting, click, longClick)
+            }
+            if (rest.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "rest-header") {
+                    SectionHeader("Library", rest.size)
+                }
+            }
+        }
+        items(rest, key = { it.id }) { book ->
             ReorderableItem(reorderState, key = book.id) { dragging ->
-                BookCard(
-                    book = book,
-                    selected = book.id in selection,
-                    selecting = selecting,
-                    arranging = arranging,
-                    dragging = dragging,
-                    handle = Modifier.draggableHandle(onDragStopped = { onOrderChanged(local.map { it.id }) }),
-                    onClick = {
-                        when {
-                            arranging -> Unit
-                            selecting -> onToggle(book.id)
-                            else -> onOpen(book)
+                val handle = Modifier.draggableHandle(onDragStopped = { onOrderChanged(local.map { it.id }) })
+                if (viewMode == ViewMode.LIST) {
+                    BookRow(book, book.id in selection, selecting, arranging, dragging, handle, { click(book) }, { longClick(book) })
+                } else {
+                    BookCard(book, viewMode == ViewMode.COMPACT, book.id in selection, selecting, arranging, dragging, handle, { click(book) }, { longClick(book) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int) {
+    Row(Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text("  $count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Tinted block with the books you've opened, most recently read first. */
+@Composable
+private fun ReadingSection(
+    books: List<Book>,
+    viewMode: ViewMode,
+    selection: Set<Long>,
+    selecting: Boolean,
+    onClick: (Book) -> Unit,
+    onLongClick: (Book) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(vertical = 10.dp)) {
+            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("Continue reading", style = MaterialTheme.typography.titleSmall)
+                Text("  ${books.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            if (viewMode == ViewMode.LIST) {
+                Column(Modifier.padding(horizontal = 6.dp)) {
+                    books.forEach { book ->
+                        BookRow(book, book.id in selection, selecting, false, false, Modifier, { onClick(book) }, { onLongClick(book) })
+                    }
+                }
+            } else {
+                val width = if (viewMode == ViewMode.COMPACT) 68.dp else 92.dp
+                LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(books, key = { it.id }) { book ->
+                        Box(Modifier.width(width)) {
+                            BookCard(book, viewMode == ViewMode.COMPACT, book.id in selection, selecting, false, false, Modifier, { onClick(book) }, { onLongClick(book) })
                         }
-                    },
-                    onLongClick = { if (!arranging) onToggle(book.id) },
-                )
+                    }
+                }
             }
         }
     }
@@ -415,6 +565,7 @@ private fun BookGrid(
 @Composable
 private fun BookCard(
     book: Book,
+    compact: Boolean,
     selected: Boolean,
     selecting: Boolean,
     arranging: Boolean,
@@ -423,7 +574,7 @@ private fun BookCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(if (compact) 4.dp else 6.dp)
     Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(
             Modifier
@@ -434,77 +585,145 @@ private fun BookCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
         ) {
-            if (book.coverPath != null) {
-                AsyncImage(
-                    model = File(book.coverPath),
-                    contentDescription = book.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(
-                    book.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(10.dp),
+            Cover(book, compact)
+            if (selecting) SelectionMark(selected, Modifier.align(Alignment.TopStart))
+            if (book.finishedAt != null) FinishedBadge(Modifier.align(Alignment.TopEnd).padding(4.dp))
+            if (arranging) DragHandleBadge(handle, Modifier.align(Alignment.Center))
+            if (book.progression > 0) {
+                LinearProgressIndicator(
+                    progress = { book.progression.toFloat() },
+                    trackColor = Color.Black.copy(alpha = 0.35f),
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
                 )
             }
-            Text(
-                book.format.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-            if (selecting) {
-                Icon(
-                    if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                    contentDescription = if (selected) "Selected" else "Not selected",
-                    tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.35f), CircleShape),
-                )
-            }
-            if (arranging) {
-                Box(
-                    handle
-                        .align(Alignment.Center)
-                        .size(48.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.DragHandle, "Drag to move", tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
-        }
-        if (book.progression > 0) {
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { book.progression.toFloat() },
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
         }
         Text(
             book.title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            maxLines = 2,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
-        book.author?.let {
+        if (!compact) {
+            book.author?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookRow(
+    book: Book,
+    selected: Boolean,
+    selecting: Boolean,
+    arranging: Boolean,
+    dragging: Boolean,
+    handle: Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            dragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+            else -> Color.Transparent
+        },
+        shadowElevation = if (dragging) 8.dp else 0.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .width(44.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Cover(book, compact = true)
+                if (selecting) SelectionMark(selected, Modifier.align(Alignment.Center), small = true)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(book.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                book.author?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    LinearProgressIndicator(progress = { book.progression.toFloat() }, modifier = Modifier.width(72.dp).height(3.dp))
+                    Text(
+                        if (book.finishedAt != null) "  Finished · ${book.format.uppercase()}"
+                        else "  ${(book.progression * 100).roundToInt()}% · ${book.format.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (arranging) DragHandleBadge(handle, Modifier)
+        }
+    }
+}
+
+@Composable
+private fun Cover(book: Book, compact: Boolean) {
+    if (book.coverPath != null) {
+        AsyncImage(
+            model = File(book.coverPath),
+            contentDescription = book.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                book.title,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(6.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SelectionMark(selected: Boolean, modifier: Modifier, small: Boolean = false) {
+    Icon(
+        if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+        contentDescription = if (selected) "Selected" else "Not selected",
+        tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
+        modifier = modifier
+            .padding(if (small) 0.dp else 4.dp)
+            .size(if (small) 20.dp else 22.dp)
+            .background(Color.Black.copy(alpha = 0.35f), CircleShape),
+    )
+}
+
+@Composable
+private fun FinishedBadge(modifier: Modifier) {
+    Box(
+        modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.Check, "Finished", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun DragHandleBadge(handle: Modifier, modifier: Modifier) {
+    Box(
+        modifier
+            .then(handle)
+            .size(40.dp)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Default.DragHandle, "Drag to move", tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
@@ -515,8 +734,8 @@ private fun EmptyState(text: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Default.MenuBook, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
-        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
     }
 }

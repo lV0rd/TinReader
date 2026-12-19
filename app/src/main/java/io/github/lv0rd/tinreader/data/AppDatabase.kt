@@ -45,6 +45,12 @@ interface BookDao {
     @Query("UPDATE books SET sortOrder = :order WHERE id = :id")
     suspend fun setSortOrder(id: Long, order: Long)
 
+    @Query("UPDATE books SET finishedAt = :time WHERE id IN (:ids)")
+    suspend fun setFinished(ids: List<Long>, time: Long?)
+
+    @Query("UPDATE books SET finishedAt = :time WHERE id = :id AND finishedAt IS NULL")
+    suspend fun markFinishedIfUnset(id: Long, time: Long = System.currentTimeMillis())
+
     @Query("UPDATE books SET lastOpenedAt = :time WHERE id = :id")
     suspend fun touch(id: Long, time: Long = System.currentTimeMillis())
 
@@ -133,7 +139,7 @@ interface BookmarkDao {
 
 @Database(
     entities = [Book::class, Highlight::class, Bookmark::class, Shelf::class, BookShelf::class, LibraryFolder::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -144,6 +150,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
 
     companion object {
+        /** v2 -> v3: finished books. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `finishedAt` INTEGER")
+            }
+        }
+
         /** v1 -> v2: shelves, scanned folders, books read in place. Keeps existing books and highlights. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

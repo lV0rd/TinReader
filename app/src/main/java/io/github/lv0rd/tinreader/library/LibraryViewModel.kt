@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class ViewMode(val label: String) { GRID("Grid"), COMPACT("Compact grid"), LIST("List") }
+
 enum class SortMode(val label: String) { RECENT("Recently read"), TITLE("Title"), AUTHOR("Author"), PROGRESS("Progress"), CUSTOM("My order") }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,6 +41,15 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
     val sort = MutableStateFlow(
         runCatching { SortMode.valueOf(prefs.getString("sort", null)!!) }.getOrDefault(SortMode.RECENT)
     )
+
+    val viewMode = MutableStateFlow(
+        runCatching { ViewMode.valueOf(prefs.getString("view", null)!!) }.getOrDefault(ViewMode.GRID)
+    )
+
+    fun setViewMode(mode: ViewMode) {
+        viewMode.value = mode
+        prefs.edit().putString("view", mode.name).apply()
+    }
 
     /** Arrange mode: drag books into your own order. */
     val arranging = MutableStateFlow(false)
@@ -205,6 +216,21 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
     fun saveShelfOrder(ids: List<Long>) {
         viewModelScope.launch {
             container.db.withTransaction { ids.forEachIndexed { i, id -> shelfDao.setPosition(id, i.toLong()) } }
+        }
+    }
+
+    /** Marks the selected books finished, or not finished if they all already are. */
+    fun toggleSelectionFinished() {
+        val ids = selection.value.toList()
+        if (ids.isEmpty()) return
+        val allFinished = books.value.filter { it.id in selection.value }.all { it.finishedAt != null }
+        clearSelection()
+        viewModelScope.launch {
+            bookDao.setFinished(ids, if (allFinished) null else System.currentTimeMillis())
+            _messages.send(
+                if (allFinished) "Marked as not finished"
+                else if (ids.size == 1) "Marked as finished" else "Marked ${ids.size} books as finished"
+            )
         }
     }
 

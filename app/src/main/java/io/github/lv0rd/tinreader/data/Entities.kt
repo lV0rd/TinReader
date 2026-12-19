@@ -26,6 +26,8 @@ data class Book(
     val lastOpenedAt: Long? = null,
     /** Your own order in "My order" sorting (All books). New books go to the end. */
     @ColumnInfo(defaultValue = "0") val sortOrder: Long = System.currentTimeMillis(),
+    /** When you finished it: set by you, or automatically at 99%. Null = not finished. */
+    val finishedAt: Long? = null,
 )
 
 @Entity(

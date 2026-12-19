@@ -36,7 +36,7 @@ class TinReaderApp : Application() {
 /** Simple manual dependency container. */
 class AppContainer(context: Context) {
     val db: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "tinreader.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
         .build()
 
     private val httpClient = DefaultHttpClient()

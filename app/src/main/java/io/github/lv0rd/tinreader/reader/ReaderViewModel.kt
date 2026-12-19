@@ -190,11 +190,14 @@ class ReaderViewModel(
         // Save reading position, debounced so page flips don't hammer the database.
         viewModelScope.launch {
             locator.filterNotNull().debounce(400).collect { loc ->
+                val progression = loc.locations.totalProgression ?: 0.0
                 container.db.bookDao().updateProgress(
                     id = book.id,
-                    progression = loc.locations.totalProgression ?: 0.0,
+                    progression = progression,
                     locatorJson = loc.toJsonString(),
                 )
+                // Reaching 99% counts as finished (you can undo it in the library).
+                if (progression >= 0.99) container.db.bookDao().markFinishedIfUnset(book.id)
             }
         }
     }
