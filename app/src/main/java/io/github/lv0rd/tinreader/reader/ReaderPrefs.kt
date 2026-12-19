@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,48 +35,53 @@ data class ReaderColors(
 
 object ReaderThemes {
     // The ids LIGHT, SEPIA, DARK and BLACK match the themes of earlier versions, so your choice carries over.
-    val presets = listOf(
-        ReaderColors("LIGHT", "Paper", 0xFFFFFFFF, 0xFF1A1A1A),
-        ReaderColors("IVORY", "Ivory", 0xFFFBF7EE, 0xFF2B2620),
-        ReaderColors("SEPIA", "Sepia", 0xFFF4ECD8, 0xFF5B4636),
-        ReaderColors("LINEN", "Linen", 0xFFE9D8BC, 0xFF3B2F25),
-        ReaderColors("MINT", "Mint", 0xFFE3EDDD, 0xFF25342A),
-        ReaderColors("DUSK", "Dusk", 0xFF383D49, 0xFFE2E4EA),
-        ReaderColors("DARK", "Night", 0xFF1E1E1E, 0xFFDDDDDD),
-        ReaderColors("BLACK", "Black", 0xFF000000, 0xFFC8C8C8),
+    // Names are looked up each time so they follow the app language.
+    val presets get() = listOf(
+        ReaderColors("LIGHT", tr(R.string.theme_paper), 0xFFFFFFFF, 0xFF1A1A1A),
+        ReaderColors("IVORY", tr(R.string.theme_ivory), 0xFFFBF7EE, 0xFF2B2620),
+        ReaderColors("SEPIA", tr(R.string.theme_sepia), 0xFFF4ECD8, 0xFF5B4636),
+        ReaderColors("LINEN", tr(R.string.theme_linen), 0xFFE9D8BC, 0xFF3B2F25),
+        ReaderColors("MINT", tr(R.string.theme_mint), 0xFFE3EDDD, 0xFF25342A),
+        ReaderColors("DUSK", tr(R.string.theme_dusk), 0xFF383D49, 0xFFE2E4EA),
+        ReaderColors("DARK", tr(R.string.theme_night), 0xFF1E1E1E, 0xFFDDDDDD),
+        ReaderColors("BLACK", tr(R.string.theme_black), 0xFF000000, 0xFFC8C8C8),
     )
 
-    val textured = listOf(
-        ReaderColors("TX_PAPER", "Natural paper", 0xFFF2EDE2, 0xFF2A2520, PageTexture.PAPER),
-        ReaderColors("TX_WOOD", "Maple", 0xFFE7D0A9, 0xFF35261A, PageTexture.WOOD),
-        ReaderColors("TX_LINEN", "Linen", 0xFFECE5D5, 0xFF302C26, PageTexture.LINEN),
-        ReaderColors("TX_PARCHMENT", "Parchment", 0xFFEFDDB5, 0xFF45331F, PageTexture.PARCHMENT),
-        ReaderColors("TX_STONE", "Slate", 0xFF3B3E44, 0xFFE3E3E3, PageTexture.STONE),
-        ReaderColors("TX_WEAVE", "Fabric", 0xFF2A2A2D, 0xFFD6D6D6, PageTexture.WEAVE),
+    val textured get() = listOf(
+        ReaderColors("TX_PAPER", tr(R.string.theme_natural_paper), 0xFFF2EDE2, 0xFF2A2520, PageTexture.PAPER),
+        ReaderColors("TX_WOOD", tr(R.string.theme_maple), 0xFFE7D0A9, 0xFF35261A, PageTexture.WOOD),
+        ReaderColors("TX_LINEN", tr(R.string.theme_linen), 0xFFECE5D5, 0xFF302C26, PageTexture.LINEN),
+        ReaderColors("TX_PARCHMENT", tr(R.string.theme_parchment), 0xFFEFDDB5, 0xFF45331F, PageTexture.PARCHMENT),
+        ReaderColors("TX_STONE", tr(R.string.accent_slate), 0xFF3B3E44, 0xFFE3E3E3, PageTexture.STONE),
+        ReaderColors("TX_WEAVE", tr(R.string.theme_fabric), 0xFF2A2A2D, 0xFFD6D6D6, PageTexture.WEAVE),
     )
 
     val all get() = presets + textured
 }
 
 /** Font choices; null css = the book's own font. */
-enum class ReaderFont(val label: String, val css: String?) {
-    ORIGINAL("Original", null),
-    SERIF("Serif", "serif"),
-    SANS("Sans", "sans-serif"),
-    MONO("Mono", "monospace"),
+enum class ReaderFont(private val res: Int, val css: String?) {
+    ORIGINAL(R.string.font_original, null),
+    SERIF(R.string.font_serif, "serif"),
+    SANS(R.string.font_sans, "sans-serif"),
+    MONO(R.string.font_mono, "monospace");
+
+    val label: String get() = tr(res)
 }
 
 /** Buttons you can put on the reader's toolbar (the rest live in the ⋮ menu). */
-enum class ReaderTool(val label: String) {
-    CONTENTS("Contents"),
-    SEARCH("Search in book"),
-    TEXT("Text & layout"),
-    THEMES("Reading themes"),
-    BOOKMARK("Bookmark this page"),
-    HIGHLIGHTS("Highlights & notes"),
-    AUTO_SCROLL("Auto scroll"),
-    READ_ALOUD("Read aloud"),
-    SCROLL_MODE("Switch pages / scrolling"),
+enum class ReaderTool(private val res: Int) {
+    CONTENTS(R.string.tool_contents),
+    SEARCH(R.string.tool_search),
+    TEXT(R.string.tool_text),
+    THEMES(R.string.tool_themes),
+    BOOKMARK(R.string.tool_bookmark),
+    HIGHLIGHTS(R.string.tool_highlights),
+    AUTO_SCROLL(R.string.tool_auto_scroll),
+    READ_ALOUD(R.string.tool_read_aloud),
+    SCROLL_MODE(R.string.tool_scroll_mode);
+
+    val label: String get() = tr(res)
 }
 
 data class ReaderSettings(

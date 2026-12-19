@@ -29,6 +29,7 @@ class TinReaderApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        io.github.lv0rd.tinreader.ui.Strings.context = this
         container = AppContainer(this)
     }
 }

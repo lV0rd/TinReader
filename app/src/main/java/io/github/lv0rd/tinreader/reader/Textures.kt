@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.graphics.Bitmap
 import kotlin.math.PI
 import kotlin.math.abs
@@ -10,13 +13,15 @@ import kotlin.math.sin
  * Page textures, drawn by the app itself (no image files). Each texture is a seamless tile of light and
  * dark specks laid over the theme's page color, so it works with any color.
  */
-enum class PageTexture(val label: String) {
-    PAPER("Paper"),
-    LINEN("Linen"),
-    WOOD("Wood"),
-    PARCHMENT("Parchment"),
-    STONE("Stone"),
-    WEAVE("Woven"),
+enum class PageTexture(private val res: Int) {
+    PAPER(R.string.theme_paper),
+    LINEN(R.string.theme_linen),
+    WOOD(R.string.texture_wood),
+    PARCHMENT(R.string.theme_parchment),
+    STONE(R.string.texture_stone),
+    WEAVE(R.string.texture_woven);
+
+    val label: String get() = tr(res)
 }
 
 object TextureFactory {

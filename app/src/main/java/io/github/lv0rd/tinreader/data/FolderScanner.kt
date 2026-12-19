@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.data
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -56,7 +59,7 @@ class FolderScanner(private val context: Context, private val container: AppCont
 
     private suspend fun scan(trees: List<Uri>, onProgress: (String) -> Unit): ScanResult = scanLock.withLock {
         withContext(Dispatchers.IO) {
-            onProgress("Looking for books…")
+            onProgress(tr(R.string.looking_for_books))
             val found = trees.flatMap { runCatching { listBooks(it) }.getOrDefault(emptyList()) }
                 .distinctBy { it.uri.toString() }
 
@@ -79,7 +82,7 @@ class FolderScanner(private val context: Context, private val container: AppCont
                             counter.withLock {
                                 done++
                                 if (book != null) { added++; addedIds += book.id } else failed++
-                                onProgress("Adding books: $done of ${toAdd.size}")
+                                onProgress(tr(R.string.adding_books_n_of, done, toAdd.size))
                             }
                         }
                     }
@@ -123,6 +126,6 @@ class FolderScanner(private val context: Context, private val container: AppCont
         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
         return context.contentResolver.query(docUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            ?: DocumentsContract.getTreeDocumentId(treeUri).substringAfterLast(':').ifBlank { "Folder" }
+            ?: DocumentsContract.getTreeDocumentId(treeUri).substringAfterLast(':').ifBlank { tr(R.string.from_folder) }
     }
 }

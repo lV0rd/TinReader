@@ -73,6 +73,11 @@ check it or improve it.
 </tr>
 </table>
 
+### 🌍 Languages
+English and **Français**. TinReader follows your phone's language, or pick one just for TinReader in
+Settings → Apps → TinReader → Language. Want to add your language? Translate
+[`values/strings.xml`](app/src/main/res/values/strings.xml) and open a pull request.
+
 ### 🔒 Privacy
 The only thing TinReader ever connects to is GitHub, to check for updates (you can turn that off).
 No accounts, no analytics, no ads.
@@ -96,7 +101,7 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 - [x] Search in book, auto scroll, customizable toolbar
 - [x] Read aloud with sentence highlighting
 - [x] Built-in updater
-- [ ] French translation (in progress)
+- [x] French translation (Français)
 - [ ] Read aloud in the background with lock-screen controls
 - [ ] Highlights in PDFs
 - [ ] Sync and backup (WebDAV / Nextcloud / a file)

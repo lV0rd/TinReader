@@ -1,5 +1,7 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -84,8 +86,8 @@ class ReaderActivity : AppCompatActivity() {
     /** Adds "Highlight" and "Note" next to Copy/Share when text is selected. */
     private val selectionCallback = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-            menu.add(Menu.NONE, MENU_HIGHLIGHT, 0, "Highlight")
-            menu.add(Menu.NONE, MENU_NOTE, 1, "Note")
+            menu.add(Menu.NONE, MENU_HIGHLIGHT, 0, tr(R.string.highlight))
+            menu.add(Menu.NONE, MENU_NOTE, 1, tr(R.string.note))
             return true
         }
 
@@ -468,9 +470,9 @@ class ReaderActivity : AppCompatActivity() {
     private fun shareNotes() {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "${vm.book.title}: highlights & notes")
+            .putExtra(Intent.EXTRA_SUBJECT, tr(R.string.export_subject, vm.book.title))
             .putExtra(Intent.EXTRA_TEXT, vm.exportMarkdown())
-        startActivity(Intent.createChooser(send, "Export highlights"))
+        startActivity(Intent.createChooser(send, tr(R.string.export_highlights)))
     }
 
     /** Volume keys turn pages (can be turned off in reader settings). */

@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.lv0rd.tinreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.6.1"
+        versionCode = 9
+        versionName = "0.7.0"
     }
 
     ksp {
@@ -43,6 +43,11 @@ android {
                 keyPassword = secret("TINREADER_KEY_PASSWORD", "keyPassword") ?: storePassword
             }
         }
+    }
+
+    // Lists English and French so Android offers a per-app language (Settings → Apps → TinReader → Language).
+    androidResources {
+        generateLocaleConfig = true
     }
 
     buildTypes {

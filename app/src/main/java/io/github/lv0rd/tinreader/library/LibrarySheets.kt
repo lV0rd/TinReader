@@ -1,5 +1,9 @@
 package io.github.lv0rd.tinreader.library
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+import io.github.lv0rd.tinreader.ui.trp
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,16 +72,16 @@ fun AddBooksSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
-            Text("Add books", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text(tr(R.string.add_books), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             if (shelves.isNotEmpty()) {
                 Text(
-                    "Put the new books on",
+                    tr(R.string.put_new_books_on),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
                 )
                 LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
-                        FilterChip(selected = targetShelfId == null, onClick = { onTargetChange(null) }, label = { Text("No shelf") })
+                        FilterChip(selected = targetShelfId == null, onClick = { onTargetChange(null) }, label = { Text(tr(R.string.no_shelf)) })
                     }
                     items(shelves, key = { it.shelf.id }) { s ->
                         FilterChip(
@@ -91,14 +95,14 @@ fun AddBooksSheet(
             }
             SheetOption(
                 icon = { Icon(Icons.Default.CreateNewFolder, null) },
-                title = "Scan a folder",
-                subtitle = "Finds every EPUB and PDF in it and its subfolders. Books stay where they are, and new ones show up automatically.",
+                title = tr(R.string.scan_folder),
+                subtitle = tr(R.string.scan_folder_desc),
                 onClick = onPickFolder,
             )
             SheetOption(
                 icon = { Icon(Icons.AutoMirrored.Filled.InsertDriveFile, null) },
-                title = "Pick files",
-                subtitle = "Choose one or more files. TinReader keeps its own copy.",
+                title = tr(R.string.pick_files),
+                subtitle = tr(R.string.pick_files_desc),
                 onClick = onPickFiles,
             )
         }
@@ -128,10 +132,10 @@ fun FoldersSheet(
     var toRemove by remember { mutableStateOf<LibraryFolder?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
-            Text("Library folders", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text(tr(R.string.library_folders), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             if (folders.isEmpty()) {
                 Text(
-                    "No folders yet. Add the folder where you keep your books and TinReader will find them all, including subfolders.",
+                    tr(R.string.no_folders),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -143,7 +147,7 @@ fun FoldersSheet(
                         leadingContent = { Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                         headlineContent = { Text(f.name) },
                         trailingContent = {
-                            IconButton(onClick = { toRemove = f }) { Icon(Icons.Default.Delete, "Remove folder") }
+                            IconButton(onClick = { toRemove = f }) { Icon(Icons.Default.Delete, tr(R.string.remove_folder)) }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.padding(horizontal = 8.dp),
@@ -154,12 +158,12 @@ fun FoldersSheet(
                 FilledTonalButton(onClick = onAdd, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Add folder")
+                    Text(tr(R.string.add_folder))
                 }
                 OutlinedButton(onClick = onRescan, enabled = folders.isNotEmpty(), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Default.Refresh, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Rescan")
+                    Text(tr(R.string.rescan))
                 }
             }
         }
@@ -167,10 +171,10 @@ fun FoldersSheet(
     toRemove?.let { f ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text("Remove folder?") },
-            text = { Text("Books from \"${f.name}\" will be removed from your library, with their highlights and notes. The files on your phone stay untouched.") },
-            confirmButton = { TextButton(onClick = { onRemove(f); toRemove = null }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Cancel") } },
+            title = { Text(tr(R.string.remove_folder_q)) },
+            text = { Text(tr(R.string.remove_folder_text, f.name)) },
+            confirmButton = { TextButton(onClick = { onRemove(f); toRemove = null }) { Text(tr(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text(tr(R.string.cancel)) } },
         )
     }
 }
@@ -190,7 +194,7 @@ fun ShelfPickerSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text(
-                "Add $selectedCount book${if (selectedCount == 1) "" else "s"} to shelves",
+                trp(R.plurals.add_books_to_shelves, selectedCount),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
@@ -206,7 +210,7 @@ fun ShelfPickerSheet(
                     ListItem(
                         leadingContent = { TriStateCheckbox(state = state, onClick = toggle) },
                         headlineContent = { Text(s.shelf.name) },
-                        supportingContent = { Text("${s.bookCount} book${if (s.bookCount == 1) "" else "s"}") },
+                        supportingContent = { Text(trp(R.plurals.n_books, s.bookCount)) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable(onClick = toggle).padding(horizontal = 8.dp),
                     )
@@ -215,12 +219,12 @@ fun ShelfPickerSheet(
             TextButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(8.dp))
-                Text("New shelf")
+                Text(tr(R.string.new_shelf))
             }
         }
     }
     if (creating) {
-        NameDialog(title = "New shelf", initial = "", confirm = "Create", onConfirm = { onCreate(it); creating = false }, onDismiss = { creating = false })
+        NameDialog(title = tr(R.string.new_shelf), initial = "", confirm = tr(R.string.create), onConfirm = { onCreate(it); creating = false }, onDismiss = { creating = false })
     }
 }
 
@@ -237,12 +241,12 @@ fun NameDialog(title: String, initial: String, confirm: String, onConfirm: (Stri
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("Name") },
+                label = { Text(tr(R.string.name)) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 
@@ -268,17 +272,17 @@ fun ManageShelvesSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
-            Text("Shelves", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text(tr(R.string.shelves), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             if (local.isEmpty()) {
                 Text(
-                    "No shelves yet. Create one, then select books in your library to put them on it.",
+                    tr(R.string.no_shelves),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
             } else {
                 Text(
-                    "Drag ≡ to change the order.",
+                    tr(R.string.drag_to_reorder_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp),
@@ -291,16 +295,16 @@ fun ManageShelvesSheet(
                             leadingContent = {
                                 Icon(
                                     Icons.Default.DragHandle,
-                                    contentDescription = "Drag to reorder",
+                                    contentDescription = tr(R.string.drag_to_reorder),
                                     modifier = Modifier.draggableHandle(onDragStopped = { onReorder(local.map { it.shelf.id }) }),
                                 )
                             },
                             headlineContent = { Text(s.shelf.name) },
-                            supportingContent = { Text("${s.bookCount} book${if (s.bookCount == 1) "" else "s"}") },
+                            supportingContent = { Text(trp(R.plurals.n_books, s.bookCount)) },
                             trailingContent = {
                                 Row {
-                                    IconButton(onClick = { renaming = s }) { Icon(Icons.Default.Edit, "Rename") }
-                                    IconButton(onClick = { deleting = s }) { Icon(Icons.Default.Delete, "Delete shelf") }
+                                    IconButton(onClick = { renaming = s }) { Icon(Icons.Default.Edit, tr(R.string.rename)) }
+                                    IconButton(onClick = { deleting = s }) { Icon(Icons.Default.Delete, tr(R.string.delete_shelf)) }
                                 }
                             },
                             colors = ListItemDefaults.colors(
@@ -314,24 +318,24 @@ fun ManageShelvesSheet(
             TextButton(onClick = { creating = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Icon(Icons.Default.Add, null)
                 Spacer(Modifier.width(8.dp))
-                Text("New shelf")
+                Text(tr(R.string.new_shelf))
             }
         }
     }
 
     renaming?.let { s ->
-        NameDialog("Rename shelf", s.shelf.name, "Save", onConfirm = { onRename(s.shelf.id, it); renaming = null }, onDismiss = { renaming = null })
+        NameDialog(tr(R.string.rename_shelf), s.shelf.name, tr(R.string.save), onConfirm = { onRename(s.shelf.id, it); renaming = null }, onDismiss = { renaming = null })
     }
     deleting?.let { s ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete \"${s.shelf.name}\"?") },
-            text = { Text("Only the shelf is deleted. Its books stay in your library.") },
-            confirmButton = { TextButton(onClick = { onDelete(s.shelf.id); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            title = { Text(tr(R.string.delete_named_q, s.shelf.name)) },
+            text = { Text(tr(R.string.delete_shelf_text)) },
+            confirmButton = { TextButton(onClick = { onDelete(s.shelf.id); deleting = null }) { Text(tr(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr(R.string.cancel)) } },
         )
     }
     if (creating) {
-        NameDialog("New shelf", "", "Create", onConfirm = { onCreate(it); creating = false }, onDismiss = { creating = false })
+        NameDialog(tr(R.string.new_shelf), "", tr(R.string.create), onConfirm = { onCreate(it); creating = false }, onDismiss = { creating = false })
     }
 }

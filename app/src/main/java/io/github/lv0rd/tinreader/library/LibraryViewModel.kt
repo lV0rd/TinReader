@@ -1,5 +1,9 @@
 package io.github.lv0rd.tinreader.library
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+import io.github.lv0rd.tinreader.ui.trp
+
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
@@ -25,11 +29,20 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class StatusFilter(val label: String) { ALL("All"), READING("Reading"), FINISHED("Finished"), UNREAD("Not started") }
+enum class StatusFilter(private val res: Int) {
+    ALL(R.string.filter_all), READING(R.string.filter_reading), FINISHED(R.string.filter_finished), UNREAD(R.string.filter_unread);
+    val label: String get() = tr(res)
+}
 
-enum class ViewMode(val label: String) { GRID("Grid"), COMPACT("Compact grid"), LIST("List") }
+enum class ViewMode(private val res: Int) {
+    GRID(R.string.view_grid), COMPACT(R.string.view_compact), LIST(R.string.view_list);
+    val label: String get() = tr(res)
+}
 
-enum class SortMode(val label: String) { RECENT("Recently read"), TITLE("Title"), AUTHOR("Author"), PROGRESS("Progress"), CUSTOM("My order") }
+enum class SortMode(private val res: Int) {
+    RECENT(R.string.sort_recent), TITLE(R.string.sort_title), AUTHOR(R.string.sort_author), PROGRESS(R.string.sort_progress), CUSTOM(R.string.sort_custom);
+    val label: String get() = tr(res)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(private val container: AppContainer, context: Context) : ViewModel() {
@@ -116,13 +129,13 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
         viewModelScope.launch {
             var ok = 0
             uris.forEachIndexed { i, uri ->
-                busy.value = "Importing ${i + 1} of ${uris.size}…"
+                busy.value = tr(R.string.importing_n_of, i + 1, uris.size)
                 container.importer.import(uri)
                     .onSuccess { book -> ok++; shelfId?.let { addToShelf(it, listOf(book.id)) } }
-                    .onFailure { _messages.send(it.message ?: "Import failed") }
+                    .onFailure { _messages.send(it.message ?: tr(R.string.import_failed)) }
             }
             busy.value = null
-            if (ok > 0) _messages.send(if (ok == 1) "Added 1 book" else "Added $ok books")
+            if (ok > 0) _messages.send(trp(R.plurals.added_books, ok))
         }
     }
 
@@ -136,18 +149,18 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
                     if (shelfId != null && r.addedIds.isNotEmpty()) addToShelf(shelfId, r.addedIds)
                     report(r, newFolder = true)
                 }
-                .onFailure { _messages.send("Couldn't scan that folder: ${it.message}") }
+                .onFailure { _messages.send(tr(R.string.scan_failed, it.message ?: "")) }
         }
     }
 
     fun rescanFolders(silent: Boolean = false) {
         viewModelScope.launch {
             if (container.db.folderDao().getAll().isEmpty()) {
-                if (!silent) _messages.send("No folders yet. Add one from \"Add books\".")
+                if (!silent) _messages.send(tr(R.string.no_folders_short))
                 return@launch
             }
             val result = runCatching {
-                container.folderScanner.rescanAll { msg -> if (!silent || msg.startsWith("Adding")) busy.value = msg }
+                container.folderScanner.rescanAll { msg -> if (!silent || msg != tr(R.string.looking_for_books)) busy.value = msg }
             }
             busy.value = null
             result.onSuccess { if (!silent || it.added > 0) report(it, newFolder = false) }
@@ -157,16 +170,16 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
     fun removeFolder(folder: LibraryFolder) {
         viewModelScope.launch {
             container.folderScanner.removeFolder(folder)
-            _messages.send("Removed folder \"${folder.name}\". Your files weren't touched.")
+            _messages.send(tr(R.string.removed_folder, folder.name))
         }
     }
 
     private suspend fun report(r: ScanResult, newFolder: Boolean) {
         val msg = when {
-            r.found == 0 && newFolder -> "No EPUB or PDF files found in that folder"
-            r.added == 0 && r.failed == 0 -> "Library is up to date"
-            r.failed == 0 -> "Added ${r.added} book${if (r.added == 1) "" else "s"}"
-            else -> "Added ${r.added} book${if (r.added == 1) "" else "s"}, ${r.failed} couldn't be opened"
+            r.found == 0 && newFolder -> tr(R.string.no_books_in_folder)
+            r.added == 0 && r.failed == 0 -> tr(R.string.library_up_to_date)
+            r.failed == 0 -> trp(R.plurals.added_books, r.added)
+            else -> trp(R.plurals.added_books, r.added) + tr(R.string.n_failed, r.failed)
         }
         _messages.send(msg)
     }
@@ -185,7 +198,7 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
         clearSelection()
         viewModelScope.launch {
             bookDao.getAll(ids).forEach { container.importer.delete(it) }
-            _messages.send(if (ids.size == 1) "Removed 1 book" else "Removed ${ids.size} books")
+            _messages.send(trp(R.plurals.removed_books, ids.size))
         }
     }
 
@@ -232,8 +245,7 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
         viewModelScope.launch {
             bookDao.setFinished(ids, if (allFinished) null else System.currentTimeMillis())
             _messages.send(
-                if (allFinished) "Marked as not finished"
-                else if (ids.size == 1) "Marked as finished" else "Marked ${ids.size} books as finished"
+                if (allFinished) tr(R.string.marked_not_finished) else trp(R.plurals.marked_finished, ids.size)
             )
         }
     }
@@ -286,12 +298,12 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
 
     fun open(book: Book, onReady: (Long) -> Unit) {
         viewModelScope.launch {
-            busy.value = "Opening…"
+            busy.value = tr(R.string.opening)
             val result = container.readerRepository.open(book.id)
             busy.value = null
             result
                 .onSuccess { onReady(book.id) }
-                .onFailure { _messages.send(it.message ?: "Couldn't open this book") }
+                .onFailure { _messages.send(it.message ?: tr(R.string.couldnt_open_book)) }
         }
     }
 }

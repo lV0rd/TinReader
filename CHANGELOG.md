@@ -2,6 +2,17 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.7.0] - 2026-12-19
+
+### Added
+- **Français**: TinReader is now fully translated into French. It follows your phone's language, or
+  pick it for TinReader alone in Settings → Apps → TinReader → Language (Android 13+)
+- All of the app's text now lives in Android string resources, so more languages can be added easily
+
+### Changed
+- The app icon's circle and 本 are now exactly centered
+- New GitHub page with the icon, live download and star counts, and a feature overview
+
 ## [0.6.1] - 2026-12-19
 
 ### Fixed

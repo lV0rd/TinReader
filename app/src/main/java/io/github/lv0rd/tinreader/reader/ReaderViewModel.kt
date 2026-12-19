@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.lv0rd.tinreader.AppContainer
@@ -74,9 +77,9 @@ data class ProgressInfo(
 }
 
 fun formatMinutes(min: Int): String = when {
-    min < 1 -> "less than a minute"
-    min < 60 -> "$min min"
-    else -> "${min / 60} h ${min % 60} min"
+    min < 1 -> tr(R.string.less_than_minute)
+    min < 60 -> tr(R.string.n_min, min)
+    else -> tr(R.string.n_h_n_min, min / 60, min % 60)
 }
 
 fun Locator.toJsonString(): String = toJSON().toString()
@@ -181,7 +184,7 @@ class ReaderViewModel(
         if (tts != null) { tts?.play(); return }
         viewModelScope.launch {
             val factory = ttsFactory
-            if (factory == null) { messages.tryEmit("Read aloud isn't available for this book."); return@launch }
+            if (factory == null) { messages.tryEmit(tr(R.string.tts_unavailable)); return@launch }
             val result = factory.createNavigator(
                 object : TtsNavigator.Listener { override fun onStopRequested() { stopTts() } },
                 from ?: locator.value,
@@ -189,7 +192,7 @@ class ReaderViewModel(
             )
             val nav = when (result) {
                 is Try.Success -> result.value
-                is Try.Failure -> { messages.tryEmit("Couldn't start read aloud. Is a text-to-speech engine installed?"); return@launch }
+                is Try.Failure -> { messages.tryEmit(tr(R.string.tts_failed)); return@launch }
             }
             tts = nav
             ttsActive.value = true
@@ -287,7 +290,7 @@ class ReaderViewModel(
     val toc: List<TocEntry> = buildList {
         fun walk(links: List<Link>, depth: Int) {
             links.forEach { link ->
-                add(TocEntry(link, link.title ?: "Untitled", depth))
+                add(TocEntry(link, link.title ?: tr(R.string.untitled), depth))
                 walk(link.children, depth + 1)
             }
         }

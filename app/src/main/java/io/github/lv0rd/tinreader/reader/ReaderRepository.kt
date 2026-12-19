@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import io.github.lv0rd.tinreader.AppContainer
 import io.github.lv0rd.tinreader.data.Book
 import org.readium.r2.shared.publication.Publication
@@ -20,15 +23,15 @@ class ReaderRepository(private val container: AppContainer) {
     suspend fun open(bookId: Long): Result<Unit> {
         if (opened.containsKey(bookId)) return Result.success(Unit)
         val book = container.db.bookDao().get(bookId)
-            ?: return Result.failure(IllegalStateException("Book not found"))
+            ?: return Result.failure(IllegalStateException(tr(R.string.book_not_found)))
         if (book.sourceUri == null && !File(book.filePath).exists()) {
-            return Result.failure(IllegalStateException("The book file is missing"))
+            return Result.failure(IllegalStateException(tr(R.string.book_file_missing)))
         }
         val publication = container.openPublication(book)
             ?: return Result.failure(
                 IllegalStateException(
-                    if (book.sourceUri != null) "Couldn't open \"${book.title}\". It may have been moved or deleted from its folder."
-                    else "Couldn't open \"${book.title}\""
+                    if (book.sourceUri != null) tr(R.string.couldnt_open_moved, book.title)
+                    else tr(R.string.couldnt_open_named, book.title)
                 )
             )
         opened[bookId] = OpenedBook(book, publication)

@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.update
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -90,7 +93,7 @@ class Updater(private val context: Context) {
                     }
                 },
                 onFailure = { e ->
-                    _state.value = if (automatic) UpdateState.Idle else UpdateState.Failed(e.message ?: "Couldn't reach GitHub")
+                    _state.value = if (automatic) UpdateState.Idle else UpdateState.Failed(e.message ?: tr(R.string.couldnt_reach_github))
                 },
             )
         }
@@ -113,7 +116,7 @@ class Updater(private val context: Context) {
                     val file = File(dir, "TinReader-${release.version}.apk")
                     val conn = open(release.apkUrl)
                     try {
-                        if (conn.responseCode !in 200..299) error("Download failed (HTTP ${conn.responseCode})")
+                        if (conn.responseCode !in 200..299) error(tr(R.string.download_failed_http, conn.responseCode))
                         val total = conn.contentLengthLong.takeIf { it > 0 } ?: release.apkSize
                         var read = 0L
                         var lastShown = 0f
@@ -135,7 +138,7 @@ class Updater(private val context: Context) {
                                 }
                             }
                         }
-                        if (total > 0 && read != total) error("Download was incomplete")
+                        if (total > 0 && read != total) error(tr(R.string.download_incomplete))
                     } finally {
                         conn.disconnect()
                     }
@@ -147,7 +150,7 @@ class Updater(private val context: Context) {
                     _state.value = UpdateState.ReadyToInstall(release, file)
                     install(file)
                 },
-                onFailure = { e -> _state.value = UpdateState.Failed(e.message ?: "Download failed") },
+                onFailure = { e -> _state.value = UpdateState.Failed(e.message ?: tr(R.string.download_failed)) },
             )
         }
     }
@@ -190,9 +193,9 @@ class Updater(private val context: Context) {
         try {
             when (conn.responseCode) {
                 200 -> Unit
-                404 -> error("No public releases found on GitHub. Updates work once the TinReader repository is public.")
-                403, 429 -> error("GitHub is limiting requests right now. Try again later.")
-                else -> error("GitHub answered with an error (HTTP ${conn.responseCode})")
+                404 -> error(tr(R.string.no_releases))
+                403, 429 -> error(tr(R.string.github_rate_limited))
+                else -> error(tr(R.string.github_error_http, conn.responseCode))
             }
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val assets = json.optJSONArray("assets")

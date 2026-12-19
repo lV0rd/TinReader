@@ -1,5 +1,9 @@
 package io.github.lv0rd.tinreader.reader
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+import io.github.lv0rd.tinreader.ui.trp
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -196,7 +200,7 @@ private fun TopBar(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(vm.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 vm.book.author?.let {
@@ -204,10 +208,10 @@ private fun TopBar(
                 }
             }
             if (vm.isEpub && ReaderTool.THEMES !in s.toolbar) {
-                IconButton(onClick = { onTool(ReaderTool.THEMES) }) { Icon(Icons.Default.Palette, "Reading themes") }
+                IconButton(onClick = { onTool(ReaderTool.THEMES) }) { Icon(Icons.Default.Palette, tr(R.string.tool_themes)) }
             }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     // Tools that aren't on your toolbar
                     available.filter { it !in s.toolbar }.forEach { tool ->
@@ -219,20 +223,20 @@ private fun TopBar(
                     }
                     if (available.any { it !in s.toolbar }) HorizontalDivider()
                     if (vm.isEpub) {
-                        CheckItem("Tap edges to turn pages", s.tapToTurn) { vm.updateSettings(s.copy(tapToTurn = it)) }
+                        CheckItem(tr(R.string.tap_edges), s.tapToTurn) { vm.updateSettings(s.copy(tapToTurn = it)) }
                     }
-                    CheckItem("Volume keys turn pages", s.volumeKeys) { vm.updateSettings(s.copy(volumeKeys = it)) }
-                    CheckItem("Keep screen on", s.keepScreenOn) { vm.updateSettings(s.copy(keepScreenOn = it)) }
-                    CheckItem("Reading footer", s.footer) { vm.updateSettings(s.copy(footer = it)) }
-                    if (s.footer) CheckItem("Clock in footer", s.clock) { vm.updateSettings(s.copy(clock = it)) }
+                    CheckItem(tr(R.string.volume_keys), s.volumeKeys) { vm.updateSettings(s.copy(volumeKeys = it)) }
+                    CheckItem(tr(R.string.keep_screen_on), s.keepScreenOn) { vm.updateSettings(s.copy(keepScreenOn = it)) }
+                    CheckItem(tr(R.string.reading_footer), s.footer) { vm.updateSettings(s.copy(footer = it)) }
+                    if (s.footer) CheckItem(tr(R.string.clock_in_footer), s.clock) { vm.updateSettings(s.copy(clock = it)) }
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Customize toolbar") },
+                        text = { Text(tr(R.string.customize_toolbar)) },
                         leadingIcon = { Icon(Icons.Default.Tune, null) },
                         onClick = { menu = false; vm.sheet.value = ReaderSheet.Toolbar },
                     )
                     DropdownMenuItem(
-                        text = { Text("Export highlights") },
+                        text = { Text(tr(R.string.export_highlights)) },
                         leadingIcon = { Icon(Icons.Default.IosShare, null) },
                         onClick = { menu = false; onShareNotes() },
                     )
@@ -263,9 +267,9 @@ private fun ProgressSection(info: ProgressInfo?, onGoToProgression: (Double) -> 
             Text(info?.chapterTitle ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val chapterLine = buildList {
                 if (info?.pageInChapter != null && info.pagesInChapter != null) {
-                    add("Page ${info.pageInChapter} of ${info.pagesInChapter} in chapter")
+                    add(tr(R.string.page_in_chapter, info.pageInChapter, info.pagesInChapter))
                     val left = info.pagesLeftInChapter ?: 0
-                    add(if (left == 0) "last page" else "$left left")
+                    add(if (left == 0) tr(R.string.last_page) else tr(R.string.n_left, left))
                 }
                 info?.minutesLeftChapter?.let { add("~${formatMinutes(it)}") }
             }.joinToString(" · ")
@@ -275,7 +279,7 @@ private fun ProgressSection(info: ProgressInfo?, onGoToProgression: (Double) -> 
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onChapter(-1) }, enabled = info?.hasPrev == true) {
-                Icon(Icons.Default.SkipPrevious, "Previous chapter${info?.prevChapterTitle?.let { ": $it" } ?: ""}")
+                Icon(Icons.Default.SkipPrevious, tr(R.string.previous_chapter) + (info?.prevChapterTitle?.let { ": $it" } ?: ""))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 val tick = MaterialTheme.colorScheme.outline
@@ -295,19 +299,19 @@ private fun ProgressSection(info: ProgressInfo?, onGoToProgression: (Double) -> 
                 )
             }
             IconButton(onClick = { onChapter(1) }, enabled = info?.hasNext == true) {
-                Icon(Icons.Default.SkipNext, "Next chapter${info?.nextChapterTitle?.let { ": $it" } ?: ""}")
+                Icon(Icons.Default.SkipNext, tr(R.string.next_chapter) + (info?.nextChapterTitle?.let { ": $it" } ?: ""))
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (info?.page != null && info.totalPages != null && dragging == null) "Page ${info.page} of ${info.totalPages}" else "",
+                if (info?.page != null && info.totalPages != null && dragging == null) tr(R.string.page_n_of, info.page, info.totalPages) else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = muted,
                 modifier = Modifier.weight(1f),
             )
             Text("${(shown * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
             Text(
-                info?.minutesLeftBook?.let { "~${formatMinutes(it)} left" } ?: "",
+                info?.minutesLeftBook?.let { tr(R.string.time_left, formatMinutes(it)) } ?: "",
                 style = MaterialTheme.typography.labelMedium,
                 color = muted,
                 textAlign = TextAlign.End,
@@ -365,16 +369,16 @@ private fun AutoScrollControl(vm: ReaderViewModel, modifier: Modifier) {
     Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier.alpha(0.92f)) {
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.autoScrollPaused.value = !paused }) {
-                Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) "Resume" else "Pause")
+                Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) tr(R.string.resume) else tr(R.string.pause))
             }
             IconButton(onClick = { vm.updateSettings(s.copy(autoScrollSpeed = (s.autoScrollSpeed - 1).coerceAtLeast(1))) }) {
-                Icon(Icons.Default.Remove, "Slower")
+                Icon(Icons.Default.Remove, tr(R.string.slower))
             }
-            Text("Speed ${s.autoScrollSpeed}", style = MaterialTheme.typography.labelLarge)
+            Text(tr(R.string.speed_n, s.autoScrollSpeed), style = MaterialTheme.typography.labelLarge)
             IconButton(onClick = { vm.updateSettings(s.copy(autoScrollSpeed = (s.autoScrollSpeed + 1).coerceAtMost(10))) }) {
-                Icon(Icons.Default.Add, "Faster")
+                Icon(Icons.Default.Add, tr(R.string.faster))
             }
-            IconButton(onClick = vm::toggleAutoScroll) { Icon(Icons.Default.Close, "Stop auto scroll") }
+            IconButton(onClick = vm::toggleAutoScroll) { Icon(Icons.Default.Close, tr(R.string.stop_auto_scroll)) }
         }
     }
 }
@@ -398,27 +402,27 @@ private fun ThemesSheet(vm: ReaderViewModel) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Reading themes", style = MaterialTheme.typography.titleLarge)
+            Text(tr(R.string.tool_themes), style = MaterialTheme.typography.titleLarge)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = !thisBook, onClick = { thisBook = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("All books") }
-                SegmentedButton(selected = thisBook, onClick = { thisBook = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("This book") }
+                SegmentedButton(selected = !thisBook, onClick = { thisBook = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr(R.string.all_books)) }
+                SegmentedButton(selected = thisBook, onClick = { thisBook = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr(R.string.this_book)) }
             }
             if (thisBook && bookTheme != null) {
                 TextButton(onClick = { vm.pickTheme(s.themeId, thisBookOnly = false); thisBook = false }, contentPadding = PaddingValues(0.dp)) {
-                    Text("Use the all-books theme for this book")
+                    Text(tr(R.string.use_all_books_theme))
                 }
             }
 
             PrimaryTabRow(selectedTabIndex = if (textured) 1 else 0) {
-                Tab(!textured, onClick = { textured = false }, text = { Text("Solid colors") })
-                Tab(textured, onClick = { textured = true }, text = { Text("Textured") })
+                Tab(!textured, onClick = { textured = false }, text = { Text(tr(R.string.solid_colors)) })
+                Tab(textured, onClick = { textured = true }, text = { Text(tr(R.string.textured)) })
             }
             if (textured) {
-                SliderSetting("Texture strength", s.textureStrength.toDouble(), 0.1..1.0, "${(s.textureStrength * 100).roundToInt()}%") {
+                SliderSetting(tr(R.string.texture_strength), s.textureStrength.toDouble(), 0.1..1.0, "${(s.textureStrength * 100).roundToInt()}%") {
                     vm.updateSettings(vm.settings.value.copy(textureStrength = it.toFloat()))
                 }
             }
-            Label("Presets")
+            Label(tr(R.string.presets))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 (if (textured) ReaderThemes.textured else ReaderThemes.presets).forEach { t ->
                     ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) })
@@ -426,22 +430,22 @@ private fun ThemesSheet(vm: ReaderViewModel) {
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("My themes")
+                Label(tr(R.string.my_themes))
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
                     val base = vm.colors.value
-                    editing = ReaderColors("custom-" + UUID.randomUUID(), "My theme", base.background, base.foreground, base.texture)
-                }) { Icon(Icons.Default.Add, "New theme") }
+                    editing = ReaderColors("custom-" + UUID.randomUUID(), tr(R.string.my_theme), base.background, base.foreground, base.texture)
+                }) { Icon(Icons.Default.Add, tr(R.string.new_theme)) }
             }
             if (custom.isEmpty()) {
-                Text("Make your own: tap + and pick page and text colors.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(R.string.make_own_theme), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     custom.forEach { t ->
                         ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) }, onLongClick = { editing = t })
                     }
                 }
-                Text("Long-press one of your themes to edit or delete it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(R.string.long_press_theme), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -513,20 +517,20 @@ private fun ThemeEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isNew) "New theme" else "Edit theme") },
+        title = { Text(if (isNew) tr(R.string.new_theme) else tr(R.string.edit_theme)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Live preview
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(bg))
                     .then(if (texture != null) Modifier.background(textureBrush(texture!!), alpha = 0.6f) else Modifier).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp)) {
-                    Text("The quick brown fox jumps over the lazy dog.", color = Color(fg), style = MaterialTheme.typography.bodyLarge)
+                    Text(tr(R.string.theme_preview_text), color = Color(fg), style = MaterialTheme.typography.bodyLarge)
                 }
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                ColorPicker("Page", bg, PageSwatches) { bg = it }
-                ColorPicker("Text", fg, TextSwatches) { fg = it }
-                Label("Texture")
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(tr(R.string.name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                ColorPicker(tr(R.string.page_color), bg, PageSwatches) { bg = it }
+                ColorPicker(tr(R.string.text_color), fg, TextSwatches) { fg = it }
+                Label(tr(R.string.texture))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(selected = texture == null, onClick = { texture = null }, label = { Text("None") })
+                    FilterChip(selected = texture == null, onClick = { texture = null }, label = { Text(tr(R.string.none)) })
                     PageTexture.entries.forEach { tx ->
                         FilterChip(selected = texture == tx, onClick = { texture = tx }, label = { Text(tx.label) })
                     }
@@ -534,12 +538,12 @@ private fun ThemeEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(initial.copy(name = name.ifBlank { "My theme" }, background = bg, foreground = fg, texture = texture)) }) { Text("Save") }
+            TextButton(onClick = { onSave(initial.copy(name = name.ifBlank { tr(R.string.my_theme) }, background = bg, foreground = fg, texture = texture)) }) { Text(tr(R.string.save)) }
         },
         dismissButton = {
             Row {
-                if (!isNew) TextButton(onClick = onDelete) { Text("Delete") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (!isNew) TextButton(onClick = onDelete) { Text(tr(R.string.delete)) }
+                TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
             }
         },
     )
@@ -570,7 +574,7 @@ private fun ColorPicker(title: String, value: Long, swatches: List<Long>, onChan
                 if (hex.length == 6) hex.toLongOrNull(16)?.let { onChange(0xFF000000 or it) }
             },
             prefix = { Text("#") },
-            label = { Text("$title color") },
+            label = { Text(title) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -590,20 +594,20 @@ private fun TextSheet(vm: ReaderViewModel) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text("Text & layout", style = MaterialTheme.typography.titleLarge)
+            Text(tr(R.string.tool_text), style = MaterialTheme.typography.titleLarge)
 
-            Label("Reading mode")
+            Label(tr(R.string.reading_mode))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(selected = !s.scroll, onClick = { update(s.copy(scroll = false)) }, shape = SegmentedButtonDefaults.itemShape(0, 2),
-                    icon = { Icon(Icons.Default.AutoStories, null, Modifier.size(18.dp)) }) { Text("Pages") }
+                    icon = { Icon(Icons.Default.AutoStories, null, Modifier.size(18.dp)) }) { Text(tr(R.string.pages)) }
                 SegmentedButton(selected = s.scroll, onClick = { update(s.copy(scroll = true)) }, shape = SegmentedButtonDefaults.itemShape(1, 2),
-                    icon = { Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp)) }) { Text("Scrolling") }
+                    icon = { Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp)) }) { Text(tr(R.string.scrolling)) }
             }
             if (s.scroll) {
-                Text("Keep scrolling at the end of a chapter to go on to the next.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(R.string.keep_scrolling_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            Label("Font")
+            Label(tr(R.string.font))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReaderFont.entries.forEach { f ->
                     FilterChip(
@@ -615,15 +619,15 @@ private fun TextSheet(vm: ReaderViewModel) {
                 }
             }
 
-            SliderSetting("Text size", s.fontSize, 0.6..2.5, "${(s.fontSize * 100).roundToInt()}%") { update(s.copy(fontSize = it)) }
+            SliderSetting(tr(R.string.text_size), s.fontSize, 0.6..2.5, "${(s.fontSize * 100).roundToInt()}%") { update(s.copy(fontSize = it)) }
 
-            SwitchSetting("Book's original layout", "Turn off to control line spacing and margins yourself", s.publisherStyles) {
+            SwitchSetting(tr(R.string.original_layout), tr(R.string.original_layout_desc), s.publisherStyles) {
                 update(s.copy(publisherStyles = it))
             }
             if (!s.publisherStyles) {
-                SliderSetting("Line spacing", s.lineHeight, 1.0..2.2, "%.1f".format(s.lineHeight)) { update(s.copy(lineHeight = it)) }
-                SliderSetting("Margins", s.pageMargins, 0.5..2.5, "%.1f×".format(s.pageMargins)) { update(s.copy(pageMargins = it)) }
-                SwitchSetting("Justify text", null, s.justify) { update(s.copy(justify = it)) }
+                SliderSetting(tr(R.string.line_spacing), s.lineHeight, 1.0..2.2, "%.1f".format(s.lineHeight)) { update(s.copy(lineHeight = it)) }
+                SliderSetting(tr(R.string.margins), s.pageMargins, 0.5..2.5, "%.1f×".format(s.pageMargins)) { update(s.copy(pageMargins = it)) }
+                SwitchSetting(tr(R.string.justify_text), null, s.justify) { update(s.copy(justify = it)) }
             }
         }
     }
@@ -646,10 +650,10 @@ private fun SearchSheet(vm: ReaderViewModel, onResult: (Locator) -> Unit) {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text("Search in this book") },
+                placeholder = { Text(tr(R.string.search_this_book)) },
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 trailingIcon = {
-                    if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.search("") }) { Icon(Icons.Default.Close, "Clear") }
+                    if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.search("") }) { Icon(Icons.Default.Close, tr(R.string.clear)) }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(50),
@@ -663,11 +667,11 @@ private fun SearchSheet(vm: ReaderViewModel, onResult: (Locator) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                 }
                 val label = when {
-                    savedQuery.isBlank() -> "Type a word or phrase and press search"
-                    busy -> "Searching… ${results.size} found"
-                    results.isEmpty() -> "No results for “$savedQuery”"
-                    results.size >= 500 -> "500+ results"
-                    else -> "${results.size} result${if (results.size == 1) "" else "s"}"
+                    savedQuery.isBlank() -> tr(R.string.search_hint)
+                    busy -> tr(R.string.searching_n, results.size)
+                    results.isEmpty() -> tr(R.string.no_results_for, savedQuery)
+                    results.size >= 500 -> tr(R.string.results_500)
+                    else -> trp(R.plurals.n_results, results.size)
                 }
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -723,9 +727,9 @@ private fun ToolbarSheet(vm: ReaderViewModel, available: List<ReaderTool>) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             item(key = "header") {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Text("Customize toolbar", style = MaterialTheme.typography.titleLarge)
+                    Text(tr(R.string.customize_toolbar), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Tick up to $MAX_TOOLBAR tools for the bar at the bottom; the rest stay in the ⋮ menu. Drag ≡ to change the order.",
+                        tr(R.string.toolbar_hint, MAX_TOOLBAR),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
@@ -747,7 +751,7 @@ private fun ToolbarSheet(vm: ReaderViewModel, available: List<ReaderTool>) {
                             IconButton(
                                 onClick = {},
                                 modifier = Modifier.draggableHandle(onDragStopped = { save() }),
-                            ) { Icon(Icons.Default.DragHandle, "Drag to reorder") }
+                            ) { Icon(Icons.Default.DragHandle, tr(R.string.drag_to_reorder)) }
                         }
                     }
                 }
@@ -779,10 +783,10 @@ private fun ChapterPullIndicator(pull: Float, info: ProgressInfo?, modifier: Mod
             Column {
                 Text(
                     when {
-                        ready && next -> "Release for next chapter"
-                        ready -> "Release for previous chapter"
-                        next -> "Keep scrolling for next chapter"
-                        else -> "Keep scrolling for previous chapter"
+                        ready && next -> tr(R.string.release_next)
+                        ready -> tr(R.string.release_prev)
+                        next -> tr(R.string.scroll_next)
+                        else -> tr(R.string.scroll_prev)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
@@ -810,9 +814,9 @@ private fun NavigationSheet(vm: ReaderViewModel, onGoTo: (Locator) -> Unit, onSh
 
     ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
         PrimaryTabRow(selectedTabIndex = tab) {
-            Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Contents") })
-            Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Bookmarks (${bookmarks.size})") })
-            Tab(tab == 2, onClick = { tab = 2 }, text = { Text("Highlights (${highlights.size})") })
+            Tab(tab == 0, onClick = { tab = 0 }, text = { Text(tr(R.string.tool_contents)) })
+            Tab(tab == 1, onClick = { tab = 1 }, text = { Text(tr(R.string.bookmarks_n, bookmarks.size)) })
+            Tab(tab == 2, onClick = { tab = 2 }, text = { Text(tr(R.string.highlights_n, highlights.size)) })
         }
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.75f)) {
             when (tab) {
@@ -826,7 +830,7 @@ private fun NavigationSheet(vm: ReaderViewModel, onGoTo: (Locator) -> Unit, onSh
 
 @Composable
 private fun TocList(vm: ReaderViewModel, onGoTo: (Locator) -> Unit) {
-    if (vm.toc.isEmpty()) return EmptyHint("This book has no table of contents.")
+    if (vm.toc.isEmpty()) return EmptyHint(tr(R.string.no_toc))
     val current = vm.locator.collectAsStateWithLifecycle().value?.href?.toString()?.substringBefore('#')
     LazyColumn {
         items(vm.toc) { entry ->
@@ -846,7 +850,7 @@ private fun TocList(vm: ReaderViewModel, onGoTo: (Locator) -> Unit) {
 
 @Composable
 private fun BookmarkList(bookmarks: List<Bookmark>, onGoTo: (Locator) -> Unit, onDelete: (Bookmark) -> Unit) {
-    if (bookmarks.isEmpty()) return EmptyHint("No bookmarks yet. Tap the bookmark icon on any page.")
+    if (bookmarks.isEmpty()) return EmptyHint(tr(R.string.no_bookmarks))
     LazyColumn {
         items(bookmarks, key = { it.id }) { b ->
             Row(
@@ -855,10 +859,10 @@ private fun BookmarkList(bookmarks: List<Bookmark>, onGoTo: (Locator) -> Unit, o
             ) {
                 Icon(Icons.Default.Bookmark, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                    Text(b.chapter ?: "Bookmark", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(b.chapter ?: tr(R.string.bookmark), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${(b.progression * 100).roundToInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = { onDelete(b) }) { Icon(Icons.Default.Delete, "Delete bookmark") }
+                IconButton(onClick = { onDelete(b) }) { Icon(Icons.Default.Delete, tr(R.string.delete_bookmark)) }
             }
         }
     }
@@ -866,14 +870,14 @@ private fun BookmarkList(bookmarks: List<Bookmark>, onGoTo: (Locator) -> Unit, o
 
 @Composable
 private fun HighlightList(highlights: List<Highlight>, onGoTo: (Locator) -> Unit, onEdit: (Highlight) -> Unit, onShare: () -> Unit) {
-    if (highlights.isEmpty()) return EmptyHint("No highlights yet. Select text and choose Highlight or Note.")
+    if (highlights.isEmpty()) return EmptyHint(tr(R.string.no_highlights))
     LazyColumn {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onShare) {
                     Icon(Icons.Default.IosShare, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Export as Markdown")
+                    Text(tr(R.string.export_markdown))
                 }
             }
         }
@@ -894,7 +898,7 @@ private fun HighlightList(highlights: List<Highlight>, onGoTo: (Locator) -> Unit
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                TextButton(onClick = { onEdit(h) }) { Text("Edit") }
+                TextButton(onClick = { onEdit(h) }) { Text(tr(R.string.edit)) }
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp))
         }
@@ -953,7 +957,7 @@ private fun HighlightDialog(vm: ReaderViewModel, editor: HighlightEditor) {
 
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(if (editor.existing == null) "New note" else "Highlight") },
+        title = { Text(if (editor.existing == null) tr(R.string.new_note) else tr(R.string.highlight)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
@@ -978,7 +982,7 @@ private fun HighlightDialog(vm: ReaderViewModel, editor: HighlightEditor) {
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Note") },
+                    label = { Text(tr(R.string.note)) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -990,14 +994,14 @@ private fun HighlightDialog(vm: ReaderViewModel, editor: HighlightEditor) {
                 if (existing == null) vm.addHighlight(editor.locator, color, note)
                 else vm.updateHighlight(existing.copy(color = color, note = note.takeIf { it.isNotBlank() }))
                 close()
-            }) { Text("Save") }
+            }) { Text(tr(R.string.save)) }
         },
         dismissButton = {
             Row {
                 editor.existing?.let { h ->
-                    TextButton(onClick = { vm.deleteHighlight(h); close() }) { Text("Delete") }
+                    TextButton(onClick = { vm.deleteHighlight(h); close() }) { Text(tr(R.string.delete)) }
                 }
-                TextButton(onClick = close) { Text("Cancel") }
+                TextButton(onClick = close) { Text(tr(R.string.cancel)) }
             }
         },
     )
@@ -1018,13 +1022,13 @@ private fun ReadAloudControl(vm: ReaderViewModel, modifier: Modifier) {
     val s by vm.settings.collectAsStateWithLifecycle()
     Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.ttsSkip(-1) }) { Icon(Icons.Default.FastRewind, "Previous sentence") }
+            IconButton(onClick = { vm.ttsSkip(-1) }) { Icon(Icons.Default.FastRewind, tr(R.string.prev_sentence)) }
             FilledIconButton(onClick = vm::toggleTtsPlay) {
-                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play")
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) tr(R.string.pause) else tr(R.string.play))
             }
-            IconButton(onClick = { vm.ttsSkip(1) }) { Icon(Icons.Default.FastForward, "Next sentence") }
-            TextButton(onClick = { vm.sheet.value = ReaderSheet.ReadAloud }) { Text("%.2gx".format(s.ttsSpeed).replace(".0x", "x")) }
-            IconButton(onClick = vm::stopTts) { Icon(Icons.Default.Close, "Stop reading aloud") }
+            IconButton(onClick = { vm.ttsSkip(1) }) { Icon(Icons.Default.FastForward, tr(R.string.next_sentence)) }
+            TextButton(onClick = { vm.sheet.value = ReaderSheet.ReadAloud }) { Text("%.2gx".format(s.ttsSpeed).replace(Regex("[.,]0x$"), "x")) }
+            IconButton(onClick = vm::stopTts) { Icon(Icons.Default.Close, tr(R.string.stop_reading_aloud)) }
         }
     }
 }
@@ -1042,31 +1046,31 @@ private fun ReadAloudSheet(vm: ReaderViewModel) {
         LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             item {
                 Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Read aloud", style = MaterialTheme.typography.titleLarge)
-                    SliderSetting("Speed", s.ttsSpeed, 0.5..2.5, "%.2fx".format(s.ttsSpeed)) { vm.updateSettings(vm.settings.value.copy(ttsSpeed = it)) }
-                    SliderSetting("Pitch", s.ttsPitch, 0.5..1.5, "%.2f".format(s.ttsPitch)) { vm.updateSettings(vm.settings.value.copy(ttsPitch = it)) }
+                    Text(tr(R.string.tool_read_aloud), style = MaterialTheme.typography.titleLarge)
+                    SliderSetting(tr(R.string.speed), s.ttsSpeed, 0.5..2.5, "%.2fx".format(s.ttsSpeed)) { vm.updateSettings(vm.settings.value.copy(ttsSpeed = it)) }
+                    SliderSetting(tr(R.string.pitch), s.ttsPitch, 0.5..1.5, "%.2f".format(s.ttsPitch)) { vm.updateSettings(vm.settings.value.copy(ttsPitch = it)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label("Voice")
+                        Label(tr(R.string.voice))
                         Spacer(Modifier.weight(1f))
-                        if (bookLang != null) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Book's language only" else "All languages") }
+                        if (bookLang != null) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) tr(R.string.book_language_only) else tr(R.string.all_languages)) }
                     }
                 }
             }
             item {
-                VoiceRow("System default", null, s.ttsVoice == null) { vm.updateSettings(vm.settings.value.copy(ttsVoice = null)) }
+                VoiceRow(tr(R.string.system_default), null, s.ttsVoice == null) { vm.updateSettings(vm.settings.value.copy(ttsVoice = null)) }
             }
             items(shown, key = { it.id.value }) { v ->
                 val key = "${v.language.code}|${v.id.value}"
                 val detail = listOfNotNull(
                     java.util.Locale.forLanguageTag(v.language.code).displayName,
-                    v.quality.name.lowercase().replaceFirstChar { it.uppercase() } + " quality",
-                    if (v.requiresNetwork) "needs internet" else null,
+                    tr(R.string.voice_quality, qualityLabel(v.quality.name)),
+                    if (v.requiresNetwork) tr(R.string.needs_internet) else null,
                 ).joinToString(" · ")
                 VoiceRow(v.id.value, detail, s.ttsVoice == key) { vm.updateSettings(vm.settings.value.copy(ttsVoice = key)) }
             }
             item {
                 Text(
-                    "Voices come from your phone's text-to-speech engine (Samsung or Google). You can download more voices in Android's text-to-speech settings.",
+                    tr(R.string.voices_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp, 12.dp),
@@ -1088,4 +1092,12 @@ private fun VoiceRow(name: String, detail: String?, selected: Boolean, onClick: 
             detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
+}
+
+private fun qualityLabel(name: String): String = when (name.lowercase()) {
+    "lowest", "very_low" -> tr(R.string.quality_very_low)
+    "low" -> tr(R.string.quality_low)
+    "high" -> tr(R.string.quality_high)
+    "highest", "very_high" -> tr(R.string.quality_very_high)
+    else -> tr(R.string.quality_normal)
 }

@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.library
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,10 +45,10 @@ import io.github.lv0rd.tinreader.ui.ThemeMode
 fun AppearanceSheet(settings: AppThemeSettings, onChange: (AppThemeSettings) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Appearance", style = MaterialTheme.typography.titleLarge)
+            Text(tr(R.string.appearance), style = MaterialTheme.typography.titleLarge)
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Theme", style = MaterialTheme.typography.labelLarge)
+                Text(tr(R.string.theme), style = MaterialTheme.typography.labelLarge)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     ThemeMode.entries.forEachIndexed { i, mode ->
                         SegmentedButton(
@@ -59,9 +62,9 @@ fun AppearanceSheet(settings: AppThemeSettings, onChange: (AppThemeSettings) -> 
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Pure black (AMOLED)", style = MaterialTheme.typography.bodyLarge)
+                    Text(tr(R.string.pure_black), style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "True black in dark mode. Easier on battery with OLED screens.",
+                        tr(R.string.pure_black_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -70,7 +73,7 @@ fun AppearanceSheet(settings: AppThemeSettings, onChange: (AppThemeSettings) -> 
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Accent color", style = MaterialTheme.typography.labelLarge)
+                Text(tr(R.string.accent_color), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Accent.entries
                         .filter { it != Accent.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }

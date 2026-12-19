@@ -1,5 +1,8 @@
 package io.github.lv0rd.tinreader.data
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -31,13 +34,13 @@ class BookImporter(private val context: Context, private val container: AppConta
             val file = File(booksDir, "${UUID.randomUUID()}.$ext")
 
             val input = context.contentResolver.openInputStream(uri)
-                ?: error("Couldn't read $name")
+                ?: error(tr(R.string.couldnt_read, name))
             input.use { inp -> file.outputStream().use { out -> inp.copyTo(out) } }
 
             val publication = container.openPublication(file)
             if (publication == null) {
                 file.delete()
-                error("Unsupported or damaged file: $name")
+                error(tr(R.string.unsupported_file, name))
             }
             try {
                 addToLibrary(publication, name, filePath = file.absolutePath, sourceUri = null)
@@ -53,7 +56,7 @@ class BookImporter(private val context: Context, private val container: AppConta
     /** File found in a scanned folder: read in place, never copied, never deleted by the app. */
     suspend fun importInPlace(uri: Uri, name: String): Result<Book> = withContext(Dispatchers.IO) {
         runCatching {
-            val publication = container.openPublication(uri) ?: error("Unsupported or damaged file: $name")
+            val publication = container.openPublication(uri) ?: error(tr(R.string.unsupported_file, name))
             try {
                 addToLibrary(publication, name, filePath = "", sourceUri = uri.toString())
             } finally {
@@ -66,7 +69,7 @@ class BookImporter(private val context: Context, private val container: AppConta
         val format = when {
             publication.conformsTo(Publication.Profile.EPUB) -> "epub"
             publication.conformsTo(Publication.Profile.PDF) -> "pdf"
-            else -> error("This format isn't supported yet: $name")
+            else -> error(tr(R.string.format_not_supported, name))
         }
         val coverFile = publication.cover()?.let { bitmap ->
             File(coversDir, "${UUID.randomUUID()}.jpg").also { f ->

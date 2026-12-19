@@ -1,21 +1,29 @@
 package io.github.lv0rd.tinreader.ui
 
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.tr
+
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+enum class ThemeMode(private val res: Int) {
+    SYSTEM(R.string.theme_system), LIGHT(R.string.theme_light), DARK(R.string.theme_dark);
+    val label: String get() = tr(res)
+}
 
 /** Accent colors. DYNAMIC uses Material You colors from the wallpaper. */
-enum class Accent(val label: String, val argb: Long) {
-    DYNAMIC("Wallpaper", 0),
-    OCEAN("Ocean", 0xFF2F6FED),
-    FOREST("Forest", 0xFF2E7D4F),
-    SUNSET("Sunset", 0xFFE0662B),
-    ROSE("Rose", 0xFFC2185B),
-    VIOLET("Violet", 0xFF7B4FD6),
-    SLATE("Slate", 0xFF4A6178),
+enum class Accent(private val res: Int, val argb: Long) {
+    DYNAMIC(R.string.accent_wallpaper, 0),
+    OCEAN(R.string.accent_ocean, 0xFF2F6FED),
+    FOREST(R.string.accent_forest, 0xFF2E7D4F),
+    SUNSET(R.string.accent_sunset, 0xFFE0662B),
+    ROSE(R.string.accent_rose, 0xFFC2185B),
+    VIOLET(R.string.accent_violet, 0xFF7B4FD6),
+    SLATE(R.string.accent_slate, 0xFF4A6178);
+
+    val label: String get() = tr(res)
 }
 
 data class AppThemeSettings(
