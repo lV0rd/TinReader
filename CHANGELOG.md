@@ -2,6 +2,22 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.6.0] - 2026-12-19
+
+### Added
+- **Textured pages**: six textured themes (Natural paper, Maple wood, Linen, Parchment, Slate,
+  Fabric) under Reading themes → Textured, with a **texture strength** slider. Your own themes can
+  have a texture too. The textures are drawn by the app, so they're crisp at any size
+- **Read aloud**: TinReader reads the book to you with your phone's text-to-speech voices,
+  highlighting each sentence and turning pages as it goes. Floating controls for play/pause,
+  previous/next sentence, speed and stop; pick speed, pitch and voice in the Read aloud sheet.
+  Jumping somewhere (contents, search) moves the voice there too
+- Read aloud is on the toolbar by default for new installs (add it via ⋮ → Customize toolbar)
+
+### Not yet
+- Read aloud plays while TinReader is open; lock-screen controls and background playback come later
+- Highlights in PDFs are planned for a future update
+
 ## [0.5.1] - 2026-12-19
 
 ### Changed

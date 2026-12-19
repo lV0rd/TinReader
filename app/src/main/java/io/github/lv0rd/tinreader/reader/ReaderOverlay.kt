@@ -29,6 +29,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
@@ -62,6 +66,7 @@ fun ReaderTool.icon(bookmarked: Boolean = false, scroll: Boolean = false): Image
     ReaderTool.BOOKMARK -> if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder
     ReaderTool.HIGHLIGHTS -> Icons.Default.BorderColor
     ReaderTool.AUTO_SCROLL -> Icons.Default.SlowMotionVideo
+    ReaderTool.READ_ALOUD -> Icons.Default.RecordVoiceOver
     ReaderTool.SCROLL_MODE -> if (scroll) Icons.Default.AutoStories else Icons.Default.SwapVert
 }
 
@@ -73,6 +78,7 @@ fun ReaderOverlay(
     onGoToProgression: (Double) -> Unit,
     onShareNotes: () -> Unit,
     onChapter: (Int) -> Unit,
+    onReadAloud: () -> Unit,
     onSearchResult: (Locator) -> Unit,
 ) {
     val bars by vm.barsVisible.collectAsStateWithLifecycle()
@@ -84,6 +90,7 @@ fun ReaderOverlay(
     val bookmark by vm.currentBookmark.collectAsStateWithLifecycle()
     val editor by vm.highlightEditor.collectAsStateWithLifecycle()
     val autoScroll by vm.autoScroll.collectAsStateWithLifecycle()
+    val ttsActive by vm.ttsActive.collectAsStateWithLifecycle()
 
     val available = ReaderTool.entries.filter { it.availableFor(vm) }
     val onTool: (ReaderTool) -> Unit = { tool ->
@@ -96,6 +103,7 @@ fun ReaderOverlay(
             ReaderTool.HIGHLIGHTS -> vm.sheet.value = ReaderSheet.Highlights
             ReaderTool.AUTO_SCROLL -> vm.toggleAutoScroll()
             ReaderTool.SCROLL_MODE -> vm.updateSettings(s.copy(scroll = !s.scroll))
+            ReaderTool.READ_ALOUD -> if (ttsActive) vm.toggleTtsPlay() else onReadAloud()
         }
     }
 
@@ -106,7 +114,10 @@ fun ReaderOverlay(
         if (pull != 0f) {
             ChapterPullIndicator(pull, info, Modifier.align(if (pull > 0) Alignment.BottomCenter else Alignment.TopCenter))
         }
-        if (autoScroll && !bars) {
+        if (ttsActive) {
+            ReadAloudControl(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (bars) 190.dp else 36.dp))
+        }
+        if (autoScroll && !bars && !ttsActive) {
             AutoScrollControl(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp))
         }
 
@@ -133,7 +144,7 @@ fun ReaderOverlay(
                         HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             tools.forEach { tool ->
-                                val active = (tool == ReaderTool.BOOKMARK && bookmark != null) || (tool == ReaderTool.AUTO_SCROLL && autoScroll)
+                                val active = (tool == ReaderTool.BOOKMARK && bookmark != null) || (tool == ReaderTool.AUTO_SCROLL && autoScroll) || (tool == ReaderTool.READ_ALOUD && ttsActive)
                                 IconButton(onClick = { onTool(tool) }) {
                                     Icon(
                                         tool.icon(bookmark != null, s.scroll),
@@ -156,6 +167,7 @@ fun ReaderOverlay(
         ReaderSheet.Themes -> ThemesSheet(vm)
         ReaderSheet.Search -> SearchSheet(vm, onSearchResult)
         ReaderSheet.Toolbar -> ToolbarSheet(vm, available)
+        ReaderSheet.ReadAloud -> ReadAloudSheet(vm)
         ReaderSheet.None -> Unit
     }
 
@@ -164,7 +176,7 @@ fun ReaderOverlay(
 
 private fun ReaderTool.availableFor(vm: ReaderViewModel) = when (this) {
     ReaderTool.SEARCH -> vm.searchable
-    ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.SCROLL_MODE, ReaderTool.AUTO_SCROLL -> vm.isEpub
+    ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.SCROLL_MODE, ReaderTool.AUTO_SCROLL, ReaderTool.READ_ALOUD -> vm.isEpub
     else -> true
 }
 
@@ -319,7 +331,7 @@ private fun ReadingFooter(info: ProgressInfo?, colors: ReaderColors, clock: Bool
     Row(
         modifier
             .fillMaxWidth()
-            .background(Color(colors.background))
+            .background(if (colors.texture == null) Color(colors.background) else Color.Transparent)
             .navigationBarsPadding()
             .height(26.dp)
             .padding(horizontal = 20.dp),
@@ -379,6 +391,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
     var thisBook by remember { mutableStateOf(bookTheme != null) }
     var editing by remember { mutableStateOf<ReaderColors?>(null) }
     val selectedId = if (thisBook) bookTheme ?: s.themeId else s.themeId
+    var textured by remember { mutableStateOf(vm.colors.value.texture != null) }
 
     ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
         Column(
@@ -396,10 +409,19 @@ private fun ThemesSheet(vm: ReaderViewModel) {
                 }
             }
 
+            PrimaryTabRow(selectedTabIndex = if (textured) 1 else 0) {
+                Tab(!textured, onClick = { textured = false }, text = { Text("Solid colors") })
+                Tab(textured, onClick = { textured = true }, text = { Text("Textured") })
+            }
+            if (textured) {
+                SliderSetting("Texture strength", s.textureStrength.toDouble(), 0.1..1.0, "${(s.textureStrength * 100).roundToInt()}%") {
+                    vm.updateSettings(vm.settings.value.copy(textureStrength = it.toFloat()))
+                }
+            }
             Label("Presets")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ReaderThemes.presets.forEach { t ->
-                    ThemeSwatch(t, t.id == selectedId, onClick = { vm.pickTheme(t.id, thisBook) })
+                (if (textured) ReaderThemes.textured else ReaderThemes.presets).forEach { t ->
+                    ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) })
                 }
             }
 
@@ -408,7 +430,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
                     val base = vm.colors.value
-                    editing = ReaderColors("custom-" + UUID.randomUUID(), "My theme", base.background, base.foreground)
+                    editing = ReaderColors("custom-" + UUID.randomUUID(), "My theme", base.background, base.foreground, base.texture)
                 }) { Icon(Icons.Default.Add, "New theme") }
             }
             if (custom.isEmpty()) {
@@ -416,7 +438,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     custom.forEach { t ->
-                        ThemeSwatch(t, t.id == selectedId, onClick = { vm.pickTheme(t.id, thisBook) }, onLongClick = { editing = t })
+                        ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) }, onLongClick = { editing = t })
                     }
                 }
                 Text("Long-press one of your themes to edit or delete it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -437,13 +459,14 @@ private fun ThemesSheet(vm: ReaderViewModel) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThemeSwatch(t: ReaderColors, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+private fun ThemeSwatch(t: ReaderColors, selected: Boolean, strength: Float, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
         Box(
             Modifier
                 .size(58.dp)
                 .clip(CircleShape)
                 .background(Color(t.background))
+                .then(if (t.texture != null) Modifier.background(textureBrush(t.texture), alpha = strength) else Modifier)
                 .border(
                     if (selected) 3.dp else 1.dp,
                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -486,6 +509,7 @@ private fun ThemeEditorDialog(
     var name by remember { mutableStateOf(initial.name) }
     var bg by remember { mutableLongStateOf(initial.background) }
     var fg by remember { mutableLongStateOf(initial.foreground) }
+    var texture by remember { mutableStateOf(initial.texture) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -493,16 +517,24 @@ private fun ThemeEditorDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Live preview
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(bg)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(bg))
+                    .then(if (texture != null) Modifier.background(textureBrush(texture!!), alpha = 0.6f) else Modifier).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp)) {
                     Text("The quick brown fox jumps over the lazy dog.", color = Color(fg), style = MaterialTheme.typography.bodyLarge)
                 }
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 ColorPicker("Page", bg, PageSwatches) { bg = it }
                 ColorPicker("Text", fg, TextSwatches) { fg = it }
+                Label("Texture")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = texture == null, onClick = { texture = null }, label = { Text("None") })
+                    PageTexture.entries.forEach { tx ->
+                        FilterChip(selected = texture == tx, onClick = { texture = tx }, label = { Text(tx.label) })
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(initial.copy(name = name.ifBlank { "My theme" }, background = bg, foreground = fg)) }) { Text("Save") }
+            TextButton(onClick = { onSave(initial.copy(name = name.ifBlank { "My theme" }, background = bg, foreground = fg, texture = texture)) }) { Text("Save") }
         },
         dismissButton = {
             Row {
@@ -969,4 +1001,91 @@ private fun HighlightDialog(vm: ReaderViewModel, editor: HighlightEditor) {
             }
         },
     )
+}
+
+// ---------------- Textures and read aloud ----------------
+
+@Composable
+private fun textureBrush(texture: PageTexture): ShaderBrush {
+    val img = remember(texture) { TextureFactory.tile(texture).asImageBitmap() }
+    return remember(img) { ShaderBrush(ImageShader(img, TileMode.Repeated, TileMode.Repeated)) }
+}
+
+/** Floating controls while reading aloud. */
+@Composable
+private fun ReadAloudControl(vm: ReaderViewModel, modifier: Modifier) {
+    val playing by vm.ttsPlaying.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier) {
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.ttsSkip(-1) }) { Icon(Icons.Default.FastRewind, "Previous sentence") }
+            FilledIconButton(onClick = vm::toggleTtsPlay) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play")
+            }
+            IconButton(onClick = { vm.ttsSkip(1) }) { Icon(Icons.Default.FastForward, "Next sentence") }
+            TextButton(onClick = { vm.sheet.value = ReaderSheet.ReadAloud }) { Text("%.2gx".format(s.ttsSpeed).replace(".0x", "x")) }
+            IconButton(onClick = vm::stopTts) { Icon(Icons.Default.Close, "Stop reading aloud") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReadAloudSheet(vm: ReaderViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val voices by vm.ttsVoices.collectAsStateWithLifecycle()
+    val bookLang = vm.publication.metadata.languages.firstOrNull()?.substringBefore('-')?.lowercase()
+    var showAll by remember { mutableStateOf(false) }
+    val shown = if (showAll || bookLang == null) voices else voices.filter { it.language.code.substringBefore('-').lowercase() == bookLang }.ifEmpty { voices }
+
+    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
+        LazyColumn(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            item {
+                Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Read aloud", style = MaterialTheme.typography.titleLarge)
+                    SliderSetting("Speed", s.ttsSpeed, 0.5..2.5, "%.2fx".format(s.ttsSpeed)) { vm.updateSettings(vm.settings.value.copy(ttsSpeed = it)) }
+                    SliderSetting("Pitch", s.ttsPitch, 0.5..1.5, "%.2f".format(s.ttsPitch)) { vm.updateSettings(vm.settings.value.copy(ttsPitch = it)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label("Voice")
+                        Spacer(Modifier.weight(1f))
+                        if (bookLang != null) TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Book's language only" else "All languages") }
+                    }
+                }
+            }
+            item {
+                VoiceRow("System default", null, s.ttsVoice == null) { vm.updateSettings(vm.settings.value.copy(ttsVoice = null)) }
+            }
+            items(shown, key = { it.id.value }) { v ->
+                val key = "${v.language.code}|${v.id.value}"
+                val detail = listOfNotNull(
+                    java.util.Locale.forLanguageTag(v.language.code).displayName,
+                    v.quality.name.lowercase().replaceFirstChar { it.uppercase() } + " quality",
+                    if (v.requiresNetwork) "needs internet" else null,
+                ).joinToString(" · ")
+                VoiceRow(v.id.value, detail, s.ttsVoice == key) { vm.updateSettings(vm.settings.value.copy(ttsVoice = key)) }
+            }
+            item {
+                Text(
+                    "Voices come from your phone's text-to-speech engine (Samsung or Google). You can download more voices in Android's text-to-speech settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp, 12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceRow(name: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.padding(start = 4.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }

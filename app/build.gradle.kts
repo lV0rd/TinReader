@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.lv0rd.tinreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.1"
+        versionCode = 7
+        versionName = "0.6.0"
     }
 
     ksp {
@@ -87,6 +87,7 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readium")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-document:$readium")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-navigator:$readium")
+    implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:$readium")
 
     // UI
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

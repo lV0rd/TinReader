@@ -13,7 +13,7 @@ and open it on your phone. After that, TinReader updates itself (About & updates
 Every release is built and signed automatically by GitHub Actions. Signing certificate SHA-256:
 `30:34:6F:4E:2F:D9:BE:D1:B1:2C:73:61:ED:DF:1D:F8:02:72:A4:F6:30:6D:B8:EB:82:9F:4D:48:52:C0:57:EB`
 
-## What works in v0.5
+## What works in v0.6
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
 
@@ -36,6 +36,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Remembers your exact position in every book
 - Detailed progress: chapter name, page X of Y in chapter, pages and time left (from your reading speed), chapter marks on the slider, previous/next chapter
 - Optional reading footer (time, chapter, progress); in scroll mode, keep scrolling to move on to the next chapter
+- Read aloud with sentence highlighting (your phone's voices; speed, pitch and voice)
 - Search in the book, auto scroll, and a toolbar you arrange yourself
 
 **Updates**
@@ -50,7 +51,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Export all highlights and notes as Markdown (share to Obsidian, Keep, Docs…)
 
 **Customization**
-- 8 reading themes (Paper, Ivory, Sepia, Linen, Mint, Dusk, Night, Black) plus your own, for all books or just one
+- 8 reading themes (Paper, Ivory, Sepia, Linen, Mint, Dusk, Night, Black) and 6 textured ones (paper, wood, linen, parchment, slate, fabric), plus your own, for all books or just one
 - Font, text size, line spacing, margins, justification, paged or continuous scrolling
 - App theme: System / Light / Dark, pure-black AMOLED mode, Material You wallpaper colors or 6 accent colors
 - Keep screen on while reading

@@ -13,7 +13,14 @@ import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.navigator.preferences.Theme
 
 /** A reading theme: page and text colors. Presets ship with the app; you can make your own. */
-data class ReaderColors(val id: String, val name: String, val background: Long, val foreground: Long) {
+data class ReaderColors(
+    val id: String,
+    val name: String,
+    val background: Long,
+    val foreground: Long,
+    /** Drawn over the page color; null = plain color. */
+    val texture: PageTexture? = null,
+) {
     val isDark: Boolean
         get() {
             val r = (background shr 16 and 0xFF) / 255.0
@@ -35,6 +42,17 @@ object ReaderThemes {
         ReaderColors("DARK", "Night", 0xFF1E1E1E, 0xFFDDDDDD),
         ReaderColors("BLACK", "Black", 0xFF000000, 0xFFC8C8C8),
     )
+
+    val textured = listOf(
+        ReaderColors("TX_PAPER", "Natural paper", 0xFFF2EDE2, 0xFF2A2520, PageTexture.PAPER),
+        ReaderColors("TX_WOOD", "Maple", 0xFFE7D0A9, 0xFF35261A, PageTexture.WOOD),
+        ReaderColors("TX_LINEN", "Linen", 0xFFECE5D5, 0xFF302C26, PageTexture.LINEN),
+        ReaderColors("TX_PARCHMENT", "Parchment", 0xFFEFDDB5, 0xFF45331F, PageTexture.PARCHMENT),
+        ReaderColors("TX_STONE", "Slate", 0xFF3B3E44, 0xFFE3E3E3, PageTexture.STONE),
+        ReaderColors("TX_WEAVE", "Fabric", 0xFF2A2A2D, 0xFFD6D6D6, PageTexture.WEAVE),
+    )
+
+    val all get() = presets + textured
 }
 
 /** Font choices; null css = the book's own font. */
@@ -54,6 +72,7 @@ enum class ReaderTool(val label: String) {
     BOOKMARK("Bookmark this page"),
     HIGHLIGHTS("Highlights & notes"),
     AUTO_SCROLL("Auto scroll"),
+    READ_ALOUD("Read aloud"),
     SCROLL_MODE("Switch pages / scrolling"),
 }
 
@@ -77,11 +96,19 @@ data class ReaderSettings(
     /** 1 (slow) to 10 (fast). */
     val autoScrollSpeed: Int = 3,
     /** Tools on the toolbar, in your order. */
-    val toolbar: List<ReaderTool> = listOf(ReaderTool.CONTENTS, ReaderTool.SEARCH, ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.BOOKMARK),
+    val toolbar: List<ReaderTool> = listOf(ReaderTool.CONTENTS, ReaderTool.SEARCH, ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.READ_ALOUD, ReaderTool.BOOKMARK),
+    /** How strongly page textures show, 0..1. */
+    val textureStrength: Float = 0.6f,
+    /** Read aloud: speed and pitch (1.0 = normal), and the chosen voice (null = the system's default). */
+    val ttsSpeed: Double = 1.0,
+    val ttsPitch: Double = 1.0,
+    val ttsVoice: String? = null,
 ) {
+    // A textured theme leaves the page color unset: the book's page is then transparent (see ReaderActivity)
+    // and the texture drawn behind it shows through.
     fun toEpubPreferences(colors: ReaderColors) = EpubPreferences(
-        theme = if (colors.isDark) Theme.DARK else Theme.LIGHT,
-        backgroundColor = Color(colors.background.toInt()),
+        theme = if (colors.isDark && colors.texture == null) Theme.DARK else Theme.LIGHT,
+        backgroundColor = if (colors.texture == null) Color(colors.background.toInt()) else null,
         textColor = Color(colors.foreground.toInt()),
         fontFamily = font.css?.let { FontFamily(it) },
         fontSize = fontSize,
@@ -118,12 +145,16 @@ class ReaderPrefsStore(context: Context) {
             .putBoolean("tapToTurn", s.tapToTurn)
             .putInt("autoScrollSpeed", s.autoScrollSpeed)
             .putString("toolbar", s.toolbar.joinToString(",") { it.name })
+            .putFloat("textureStrength", s.textureStrength)
+            .putFloat("ttsSpeed", s.ttsSpeed.toFloat())
+            .putFloat("ttsPitch", s.ttsPitch.toFloat())
+            .putString("ttsVoice", s.ttsVoice)
             .apply()
     }
 
     /** Find a theme by id among presets and your own. */
     fun resolve(id: String?): ReaderColors? =
-        id?.let { i -> ReaderThemes.presets.firstOrNull { it.id == i } ?: _customThemes.value.firstOrNull { it.id == i } }
+        id?.let { i -> ReaderThemes.all.firstOrNull { it.id == i } ?: _customThemes.value.firstOrNull { it.id == i } }
 
     fun saveCustomTheme(theme: ReaderColors) {
         val list = _customThemes.value.toMutableList()
@@ -153,7 +184,9 @@ class ReaderPrefsStore(context: Context) {
 
     private fun storeCustomThemes(list: List<ReaderColors>) {
         val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("bg", it.background).put("fg", it.foreground)) }
+        list.forEach {
+            arr.put(JSONObject().put("id", it.id).put("name", it.name).put("bg", it.background).put("fg", it.foreground).put("tx", it.texture?.name))
+        }
         sp.edit().putString("custom_themes", arr.toString()).apply()
     }
 
@@ -161,7 +194,10 @@ class ReaderPrefsStore(context: Context) {
         val arr = JSONArray(sp.getString("custom_themes", "[]"))
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            ReaderColors(o.getString("id"), o.getString("name"), o.getLong("bg"), o.getLong("fg"))
+            ReaderColors(
+                o.getString("id"), o.getString("name"), o.getLong("bg"), o.getLong("fg"),
+                o.optString("tx").takeIf { it.isNotEmpty() }?.let { n -> runCatching { PageTexture.valueOf(n) }.getOrNull() },
+            )
         }
     }.getOrDefault(emptyList())
 
@@ -185,6 +221,10 @@ class ReaderPrefsStore(context: Context) {
             toolbar = sp.getString("toolbar", null)
                 ?.split(',')?.mapNotNull { n -> runCatching { ReaderTool.valueOf(n) }.getOrNull() }
                 ?: d.toolbar,
+            textureStrength = sp.getFloat("textureStrength", d.textureStrength),
+            ttsSpeed = sp.getFloat("ttsSpeed", d.ttsSpeed.toFloat()).toDouble(),
+            ttsPitch = sp.getFloat("ttsPitch", d.ttsPitch.toFloat()).toDouble(),
+            ttsVoice = sp.getString("ttsVoice", null),
         )
     }
 }

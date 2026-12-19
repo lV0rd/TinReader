@@ -16,6 +16,16 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.readium.navigator.media.common.MediaNavigator
+import org.readium.navigator.media.tts.TtsNavigator
+import org.readium.navigator.media.tts.TtsNavigatorFactory
+import org.readium.navigator.media.tts.android.AndroidTtsEngine
+import org.readium.navigator.media.tts.android.AndroidTtsPreferences
+import org.readium.navigator.media.tts.android.AndroidTtsSettings
+import org.readium.r2.shared.util.Language
+import org.readium.r2.shared.util.Try
 import org.readium.r2.shared.publication.services.search.isSearchable
 import org.readium.r2.shared.publication.services.search.search
 import org.json.JSONObject
@@ -35,6 +45,7 @@ sealed interface ReaderSheet {
     data object Search : ReaderSheet
     data object Toolbar : ReaderSheet
     data object Highlights : ReaderSheet
+    data object ReadAloud : ReaderSheet
 }
 
 /** A highlight being created (from a text selection) or edited (tapped in the text). */
@@ -137,6 +148,106 @@ class ReaderViewModel(
         autoScroll.value = !autoScroll.value
         autoScrollPaused.value = false
         if (autoScroll.value) { barsVisible.value = false; sheet.value = ReaderSheet.None }
+    }
+
+    // ---- Read aloud ----
+    // Readium's TTS navigator reads the book sentence by sentence with Android's text-to-speech voices.
+    // The sentence being read is highlighted, and the page follows along.
+
+    val ttsActive = MutableStateFlow(false)
+    val ttsPlaying = MutableStateFlow(false)
+    /** The sentence being read, for highlighting. */
+    val ttsUtterance = MutableStateFlow<Locator?>(null)
+    /** Where the page should move to keep up with the voice. */
+    val ttsFollow = MutableSharedFlow<Locator>(extraBufferCapacity = 1)
+    val ttsVoices = MutableStateFlow<List<AndroidTtsEngine.Voice>>(emptyList())
+    val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    private var tts: TtsNavigator<AndroidTtsSettings, AndroidTtsPreferences, AndroidTtsEngine.Error, AndroidTtsEngine.Voice>? = null
+    private var ttsJobs = emptyList<Job>()
+    private val ttsFactory by lazy { runCatching { TtsNavigatorFactory(container.app, publication) }.getOrNull() }
+
+    private fun ttsPreferences(s: ReaderSettings): AndroidTtsPreferences {
+        val voice = s.ttsVoice?.split('|', limit = 2)?.takeIf { it.size == 2 }
+        return AndroidTtsPreferences(
+            pitch = s.ttsPitch,
+            speed = s.ttsSpeed,
+            voices = voice?.let { mapOf(Language(it[0]) to AndroidTtsEngine.Voice.Id(it[1])) } ?: emptyMap(),
+        )
+    }
+
+    /** Starts reading aloud from [from] (the first sentence on screen). */
+    fun startTts(from: Locator?) {
+        if (tts != null) { tts?.play(); return }
+        viewModelScope.launch {
+            val factory = ttsFactory
+            if (factory == null) { messages.tryEmit("Read aloud isn't available for this book."); return@launch }
+            val result = factory.createNavigator(
+                object : TtsNavigator.Listener { override fun onStopRequested() { stopTts() } },
+                from ?: locator.value,
+                ttsPreferences(settings.value),
+            )
+            val nav = when (result) {
+                is Try.Success -> result.value
+                is Try.Failure -> { messages.tryEmit("Couldn't start read aloud. Is a text-to-speech engine installed?"); return@launch }
+            }
+            tts = nav
+            ttsActive.value = true
+            ttsVoices.value = nav.voices.sortedWith(compareBy({ it.requiresNetwork }, { it.language.code }, { it.id.value }))
+            ttsJobs = listOf(
+                launch {
+                    nav.location.collect { loc ->
+                        ttsUtterance.value = loc.utteranceLocator
+                    }
+                },
+                launch {
+                    nav.location.distinctUntilChanged { a, b -> a.utteranceLocator == b.utteranceLocator }.collect { loc ->
+                        ttsFollow.tryEmit(loc.utteranceLocator)
+                    }
+                },
+                launch {
+                    nav.playback.collect { p ->
+                        ttsPlaying.value = p.playWhenReady
+                        if (p.state is MediaNavigator.State.Ended) stopTts()
+                    }
+                },
+                launch {
+                    // Speed, pitch and voice changes apply while reading.
+                    settings.collect { s -> nav.submitPreferences(ttsPreferences(s)) }
+                },
+            )
+            barsVisible.value = false
+            nav.play()
+        }
+    }
+
+    fun toggleTtsPlay() {
+        val nav = tts ?: return
+        if (ttsPlaying.value) nav.pause() else nav.play()
+    }
+
+    fun ttsSkip(dir: Int) {
+        val nav = tts ?: return
+        if (dir > 0) nav.skipToNextUtterance() else nav.skipToPreviousUtterance()
+    }
+
+    /** Jump the voice to a place you navigated to (contents, search, bookmarks). */
+    fun ttsGo(locator: Locator) { tts?.go(locator) }
+
+    fun stopTts() {
+        ttsJobs.forEach { it.cancel() }
+        ttsJobs = emptyList()
+        tts?.close()
+        tts = null
+        ttsActive.value = false
+        ttsPlaying.value = false
+        ttsUtterance.value = null
+        if (sheet.value == ReaderSheet.ReadAloud) sheet.value = ReaderSheet.None
+    }
+
+    override fun onCleared() {
+        stopTts()
+        super.onCleared()
     }
 
     // ---- Search in the book ----

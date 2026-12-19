@@ -60,6 +60,7 @@ class ReaderActivity : AppCompatActivity() {
         private const val NAVIGATOR_TAG = "navigator"
         private const val HIGHLIGHTS_GROUP = "highlights"
         private const val SEARCH_GROUP = "search"
+        private const val TTS_GROUP = "tts"
         private const val MENU_HIGHLIGHT = 1001
         private const val MENU_NOTE = 1002
 
@@ -136,7 +137,14 @@ class ReaderActivity : AppCompatActivity() {
                         prefs.resolve(prefs.bookTheme(opened.book.id)) ?: prefs.resolve(prefs.settings.value.themeId) ?: ReaderThemes.presets.first()
                     )
                 },
-                configuration = EpubNavigatorFragment.Configuration(selectionActionModeCallback = selectionCallback),
+                configuration = EpubNavigatorFragment.Configuration(
+                    // The book's default page color is transparent: solid themes set their own color, and
+                    // textured themes leave it unset so the texture we draw behind the page shows through.
+                    readiumCssRsProperties = org.readium.r2.navigator.epub.css.RsProperties(
+                        backgroundColor = org.readium.r2.navigator.epub.css.Color.Hex("transparent"),
+                    ),
+                    selectionActionModeCallback = selectionCallback,
+                ),
             )
             navigatorClass = EpubNavigatorFragment::class.java
         } else {
@@ -148,7 +156,7 @@ class ReaderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        val root = FrameLayout(this)
+        val root = FrameLayout(this).also { pageRoot = it }
         root.addView(FragmentContainerView(this).apply { id = R.id.reader_container }, MATCH_PARENT, MATCH_PARENT)
         root.addView(ComposeView(this).apply { setContent { Overlay() } }, MATCH_PARENT, MATCH_PARENT)
         setContentView(root)
@@ -162,6 +170,7 @@ class ReaderActivity : AppCompatActivity() {
 
         setUpInput()
         observe()
+        if (opened.book.format == "epub") keepPagesTransparent()
     }
 
     @androidx.compose.runtime.Composable
@@ -177,6 +186,12 @@ class ReaderActivity : AppCompatActivity() {
                 },
                 onShareNotes = ::shareNotes,
                 onChapter = ::goToAdjacentChapter,
+                onReadAloud = {
+                    lifecycleScope.launch {
+                        val from = runCatching { navigator.firstVisibleElementLocator() }.getOrNull()
+                        vm.startTts(from)
+                    }
+                },
                 onSearchResult = { loc ->
                     vm.searchHit.value = loc
                     goTo(loc)
@@ -234,14 +249,23 @@ class ReaderActivity : AppCompatActivity() {
                         // Leave room under the text for the reading footer so it never covers a line.
                         val footerPx = if (s.footer) (26 * resources.displayMetrics.density).toInt() else 0
                         findViewById<View>(R.id.reader_container).setPadding(0, 0, 0, footerPx)
+                        pageRoot.background = pageBackground(colors, s.textureStrength)
                         if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
                 }
 
                 launch { runAutoScroll() }
+                launch { vm.ttsFollow.collect { loc -> navigator.go(loc, animated = false) } }
+                launch { vm.messages.collect { android.widget.Toast.makeText(this@ReaderActivity, it, android.widget.Toast.LENGTH_LONG).show() } }
 
                 (navigator as? DecorableNavigator)?.let { decorable ->
+                    launch {
+                        vm.ttsUtterance.collect { u ->
+                            val list = u?.let { listOf(Decoration("tts", it, Decoration.Style.Highlight(tint = 0xFFFFC94D.toInt()))) } ?: emptyList()
+                            decorable.applyDecorations(list, TTS_GROUP)
+                        }
+                    }
                     launch {
                         vm.searchHit.collect { hit ->
                             val list = hit?.let { listOf(Decoration("search", it, Decoration.Style.Underline(tint = 0xFFFF9800.toInt()))) } ?: emptyList()
@@ -268,6 +292,7 @@ class ReaderActivity : AppCompatActivity() {
 
     private fun goTo(locator: Locator) {
         navigator.go(locator, animated = false)
+        vm.ttsGo(locator)
         vm.sheet.value = ReaderSheet.None
         vm.barsVisible.value = false
     }
@@ -348,6 +373,42 @@ class ReaderActivity : AppCompatActivity() {
         }
         walk(root)
         return best
+    }
+
+    // ---- Page background (solid color or texture) ----
+
+    private lateinit var pageRoot: FrameLayout
+
+    private fun pageBackground(colors: ReaderColors, strength: Float): android.graphics.drawable.Drawable {
+        val base = android.graphics.drawable.ColorDrawable(colors.background.toInt())
+        val texture = colors.texture ?: return base
+        val tile = android.graphics.drawable.BitmapDrawable(resources, TextureFactory.tile(texture)).apply {
+            setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
+            alpha = (strength.coerceIn(0f, 1f) * 255).toInt()
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, tile))
+    }
+
+    /**
+     * Readium paints its pager and each chapter's web view; clear those so our page background (solid or
+     * textured) shows. Chapters are added as you read, so this runs again whenever the layout changes.
+     */
+    private fun keepPagesTransparent() {
+        val root = (navigator as? Fragment)?.view ?: return
+        fun clear(v: View) {
+            when (v) {
+                is WebView -> if (v.getTag(R.id.reader_container) == null) {
+                    v.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    v.setTag(R.id.reader_container, true)
+                }
+                is ViewGroup -> {
+                    if (v.background != null) v.background = null
+                    for (i in 0 until v.childCount) clear(v.getChildAt(i))
+                }
+            }
+        }
+        root.viewTreeObserver.addOnGlobalLayoutListener { clear(root) }
+        clear(root)
     }
 
     // ---- Auto scroll ----

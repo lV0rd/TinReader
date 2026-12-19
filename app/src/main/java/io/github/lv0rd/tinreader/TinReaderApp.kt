@@ -50,6 +50,7 @@ class AppContainer(context: Context) {
         ),
     )
 
+    val app: Application = context.applicationContext as Application
     val appTheme = AppThemeStore(context)
     val readerPrefs = ReaderPrefsStore(context)
     val importer = BookImporter(context, this)
