@@ -1,0 +1,270 @@
+package app.lumen.reader.reader
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.ActionMode
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentContainerView
+import androidx.fragment.app.commitNow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.lumen.reader.LumenApp
+import app.lumen.reader.R
+import app.lumen.reader.ui.LumenTheme
+import kotlinx.coroutines.launch
+import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
+import org.readium.r2.navigator.DecorableNavigator
+import org.readium.r2.navigator.Decoration
+import org.readium.r2.navigator.OverflowableNavigator
+import org.readium.r2.navigator.SelectableNavigator
+import org.readium.r2.navigator.VisualNavigator
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.pdf.PdfNavigatorFactory
+import org.readium.r2.navigator.pdf.PdfNavigatorFragment
+import org.readium.r2.navigator.util.DirectionalNavigationAdapter
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.services.locateProgression
+
+class ReaderActivity : AppCompatActivity() {
+
+    companion object {
+        private const val EXTRA_BOOK_ID = "bookId"
+        private const val NAVIGATOR_TAG = "navigator"
+        private const val HIGHLIGHTS_GROUP = "highlights"
+        private const val MENU_HIGHLIGHT = 1001
+        private const val MENU_NOTE = 1002
+
+        fun intent(context: Context, bookId: Long) =
+            Intent(context, ReaderActivity::class.java).putExtra(EXTRA_BOOK_ID, bookId)
+    }
+
+    private val container get() = (application as LumenApp).container
+    private var bookId = -1L
+    private lateinit var navigator: VisualNavigator
+
+    private val vm: ReaderViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                val opened = container.readerRepository.get(bookId)!!
+                ReaderViewModel(container, opened.book, opened.publication)
+            }
+        }
+    }
+
+    /** Adds "Highlight" and "Note" next to Copy/Share when text is selected. */
+    private val selectionCallback = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.add(Menu.NONE, MENU_HIGHLIGHT, 0, "Highlight")
+            menu.add(Menu.NONE, MENU_NOTE, 1, "Note")
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (item.itemId != MENU_HIGHLIGHT && item.itemId != MENU_NOTE) return false
+            val selectable = navigator as? SelectableNavigator ?: return false
+            lifecycleScope.launch {
+                val selection = selectable.currentSelection()
+                if (selection != null) {
+                    if (item.itemId == MENU_HIGHLIGHT) {
+                        vm.addHighlight(selection.locator, HighlightColors.first(), note = null)
+                    } else {
+                        vm.highlightEditor.value = HighlightEditor(
+                            existing = null,
+                            locator = selection.locator,
+                            text = selection.locator.text.highlight.orEmpty(),
+                        )
+                    }
+                }
+                selectable.clearSelection()
+                mode.finish()
+            }
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) {}
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        bookId = intent.getLongExtra(EXTRA_BOOK_ID, -1)
+        val opened = container.readerRepository.get(bookId)
+        if (opened == null) {
+            // The app was killed in the background; the publication is gone. Go back to the library.
+            super.onCreate(null)
+            finish()
+            return
+        }
+
+        // Readium's navigator fragment is created through a FragmentFactory, which must be set before super.onCreate.
+        val initialLocator = opened.book.locatorJson?.toLocator()
+        val navigatorClass: Class<out Fragment>
+        if (opened.book.format == "epub") {
+            supportFragmentManager.fragmentFactory = EpubNavigatorFactory(opened.publication).createFragmentFactory(
+                initialLocator = initialLocator,
+                initialPreferences = container.readerPrefs.settings.value.toEpubPreferences(),
+                configuration = EpubNavigatorFragment.Configuration(selectionActionModeCallback = selectionCallback),
+            )
+            navigatorClass = EpubNavigatorFragment::class.java
+        } else {
+            supportFragmentManager.fragmentFactory = PdfNavigatorFactory(opened.publication, PdfiumEngineProvider())
+                .createFragmentFactory(initialLocator = initialLocator)
+            navigatorClass = PdfNavigatorFragment::class.java
+        }
+
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
+        val root = FrameLayout(this)
+        root.addView(FragmentContainerView(this).apply { id = R.id.reader_container }, MATCH_PARENT, MATCH_PARENT)
+        root.addView(ComposeView(this).apply { setContent { Overlay() } }, MATCH_PARENT, MATCH_PARENT)
+        setContentView(root)
+
+        if (savedInstanceState == null) {
+            supportFragmentManager.commitNow {
+                add(R.id.reader_container, navigatorClass, Bundle(), NAVIGATOR_TAG)
+            }
+        }
+        navigator = supportFragmentManager.findFragmentByTag(NAVIGATOR_TAG) as VisualNavigator
+
+        setUpInput()
+        observe()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Overlay() {
+        val appTheme by container.appTheme.settings.collectAsStateWithLifecycle()
+        LumenTheme(appTheme) {
+            ReaderOverlay(
+                vm = vm,
+                onBack = { finish() },
+                onGoTo = ::goTo,
+                onGoToProgression = { p ->
+                    lifecycleScope.launch { vm.publication.locateProgression(p)?.let(::goTo) }
+                },
+                onShareNotes = ::shareNotes,
+            )
+        }
+    }
+
+    private fun setUpInput() {
+        // Tap the middle of the screen to show/hide the menus; tap the edges to turn pages.
+        navigator.addInputListener(object : InputListener {
+            override fun onTap(event: TapEvent): Boolean {
+                if (vm.barsVisible.value) {
+                    vm.barsVisible.value = false
+                    return true
+                }
+                val width = window.decorView.width.toFloat()
+                if (width <= 0f) return false
+                val x = event.point.x / width
+                if (x in 0.3f..0.7f) {
+                    vm.toggleBars()
+                    return true
+                }
+                return false
+            }
+        })
+        (navigator as? OverflowableNavigator)?.let { navigator.addInputListener(DirectionalNavigationAdapter(it)) }
+
+        (navigator as? DecorableNavigator)?.addDecorationListener(HIGHLIGHTS_GROUP, object : DecorableNavigator.Listener {
+            override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
+                event.decoration.id.toLongOrNull()?.let(vm::editHighlight)
+                return true
+            }
+        })
+    }
+
+    private fun observe() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { navigator.currentLocator.collect { vm.locator.value = it } }
+
+                launch {
+                    vm.barsVisible.collect { visible ->
+                        val controller = WindowInsetsControllerCompat(window, window.decorView)
+                        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        if (visible) controller.show(WindowInsetsCompat.Type.systemBars())
+                        else controller.hide(WindowInsetsCompat.Type.systemBars())
+                    }
+                }
+
+                launch {
+                    vm.settings.collect { s ->
+                        (navigator as? EpubNavigatorFragment)?.submitPreferences(s.toEpubPreferences())
+                        if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+
+                (navigator as? DecorableNavigator)?.let { decorable ->
+                    launch {
+                        vm.highlights.collect { list ->
+                            val decorations = list.mapNotNull { h ->
+                                val loc = h.locatorJson.toLocator() ?: return@mapNotNull null
+                                Decoration(
+                                    id = h.id.toString(),
+                                    locator = loc,
+                                    style = Decoration.Style.Highlight(tint = h.color),
+                                )
+                            }
+                            decorable.applyDecorations(decorations, HIGHLIGHTS_GROUP)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun goTo(locator: Locator) {
+        navigator.go(locator, animated = false)
+        vm.sheet.value = ReaderSheet.None
+        vm.barsVisible.value = false
+    }
+
+    private fun shareNotes() {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "${vm.book.title}: highlights & notes")
+            .putExtra(Intent.EXTRA_TEXT, vm.exportMarkdown())
+        startActivity(Intent.createChooser(send, "Export highlights"))
+    }
+
+    /** Volume keys turn pages (can be turned off in reader settings). */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val overflowable = (if (::navigator.isInitialized) navigator else null) as? OverflowableNavigator
+        if (overflowable != null && vm.settings.value.volumeKeys && vm.sheet.value == ReaderSheet.None) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_VOLUME_DOWN -> { overflowable.goForward(); return true }
+                KeyEvent.KEYCODE_VOLUME_UP -> { overflowable.goBackward(); return true }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) container.readerRepository.close(bookId)
+    }
+}
