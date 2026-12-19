@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LumenReader"
+rootProject.name = "TinReader"
 include(":app")

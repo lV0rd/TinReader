@@ -1,4 +1,4 @@
-package app.lumen.reader.ui
+package io.github.lv0rd.tinreader.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,7 +25,7 @@ fun AppThemeSettings.isDark(): Boolean = when (mode) {
  * or a chosen accent, light/dark/system, and an optional pure-black AMOLED mode.
  */
 @Composable
-fun LumenTheme(settings: AppThemeSettings = AppThemeSettings(), content: @Composable () -> Unit) {
+fun TinReaderTheme(settings: AppThemeSettings = AppThemeSettings(), content: @Composable () -> Unit) {
     val dark = settings.isDark()
     val context = LocalContext.current
     var scheme = when {

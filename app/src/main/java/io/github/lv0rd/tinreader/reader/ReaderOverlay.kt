@@ -1,10 +1,11 @@
-package app.lumen.reader.reader
+package io.github.lv0rd.tinreader.reader
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,8 +39,11 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -65,13 +69,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.lumen.reader.data.Bookmark
-import app.lumen.reader.data.Highlight
+import io.github.lv0rd.tinreader.data.Bookmark
+import io.github.lv0rd.tinreader.data.Highlight
 import org.readium.r2.shared.publication.Locator
 import kotlin.math.roundToInt
 
@@ -82,14 +88,24 @@ fun ReaderOverlay(
     onGoTo: (Locator) -> Unit,
     onGoToProgression: (Double) -> Unit,
     onShareNotes: () -> Unit,
+    onChapter: (Int) -> Unit,
 ) {
     val bars by vm.barsVisible.collectAsStateWithLifecycle()
+    val info by vm.progress.collectAsStateWithLifecycle()
+    val pull by vm.chapterPull.collectAsStateWithLifecycle()
+    val readerSettings by vm.settings.collectAsStateWithLifecycle()
     val sheet by vm.sheet.collectAsStateWithLifecycle()
     val locator by vm.locator.collectAsStateWithLifecycle()
     val bookmark by vm.currentBookmark.collectAsStateWithLifecycle()
     val editor by vm.highlightEditor.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
+        if (readerSettings.footer && !bars) {
+            ReadingFooter(info, readerSettings.theme, Modifier.align(Alignment.BottomCenter))
+        }
+        if (pull != 0f) {
+            ChapterPullIndicator(pull, info, Modifier.align(if (pull > 0) Alignment.BottomCenter else Alignment.TopCenter))
+        }
         AnimatedVisibility(
             visible = bars,
             enter = slideInVertically { -it } + fadeIn(),
@@ -129,7 +145,7 @@ fun ReaderOverlay(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            BottomBar(locator, onGoToProgression)
+            BottomBar(info, onGoToProgression, onChapter)
         }
     }
 
@@ -143,39 +159,155 @@ fun ReaderOverlay(
 }
 
 @Composable
-private fun BottomBar(locator: Locator?, onGoToProgression: (Double) -> Unit) {
-    val progression = locator?.locations?.totalProgression ?: 0.0
+private fun BottomBar(info: ProgressInfo?, onGoToProgression: (Double) -> Unit, onChapter: (Int) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val shown = dragging ?: progression.toFloat()
+    val fraction = info?.bookFraction?.toFloat() ?: 0f
+    val shown = dragging ?: fraction
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            // Chapter name and where you are in it
+            Column(Modifier.padding(horizontal = 8.dp)) {
                 Text(
-                    locator?.title ?: "",
-                    style = MaterialTheme.typography.labelLarge,
+                    info?.chapterTitle ?: "",
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                val chapterLine = buildList {
+                    if (info?.pageInChapter != null && info.pagesInChapter != null) {
+                        add("Page ${info.pageInChapter} of ${info.pagesInChapter} in chapter")
+                        val left = info.pagesLeftInChapter ?: 0
+                        add(if (left == 0) "last page" else "$left left")
+                    }
+                    info?.minutesLeftChapter?.let { add("~${formatMinutes(it)}") }
+                }.joinToString(" · ")
+                if (chapterLine.isNotEmpty()) {
+                    Text(chapterLine, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onChapter(-1) }, enabled = info?.hasPrev == true) {
+                    Icon(Icons.Default.SkipPrevious, "Previous chapter${info?.prevChapterTitle?.let { ": $it" } ?: ""}")
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    // Chapter marks behind the slider
+                    val tick = MaterialTheme.colorScheme.outline
+                    Canvas(Modifier.fillMaxWidth().height(14.dp).padding(horizontal = 10.dp)) {
+                        info?.chapterStarts?.forEach { p ->
+                            val x = size.width * p
+                            drawLine(tick, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5f)
+                        }
+                    }
+                    Slider(
+                        value = shown,
+                        onValueChange = { dragging = it },
+                        onValueChangeFinished = {
+                            dragging?.let { onGoToProgression(it.toDouble()) }
+                            dragging = null
+                        },
+                    )
+                }
+                IconButton(onClick = { onChapter(1) }, enabled = info?.hasNext == true) {
+                    Icon(Icons.Default.SkipNext, "Next chapter${info?.nextChapterTitle?.let { ": $it" } ?: ""}")
+                }
+            }
+
+            // Whole-book numbers
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (info?.page != null && info.totalPages != null && dragging == null) "Page ${info.page} of ${info.totalPages}" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = muted,
                     modifier = Modifier.weight(1f),
                 )
-                val page = locator?.locations?.position
+                Text("${(shown * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
                 Text(
-                    buildString {
-                        if (page != null) append("p. $page · ")
-                        append("${(shown * 100).roundToInt()}%")
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    info?.minutesLeftBook?.let { "~${formatMinutes(it)} left" } ?: "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = muted,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            Slider(
-                value = shown,
-                onValueChange = { dragging = it },
-                onValueChangeFinished = {
-                    dragging?.let { onGoToProgression(it.toDouble()) }
-                    dragging = null
-                },
+        }
+    }
+}
+
+/** Slim always-on line under the text: chapter, pages left in it, and overall percent. */
+@Composable
+private fun ReadingFooter(info: ProgressInfo?, theme: ReaderTheme, modifier: Modifier) {
+    info ?: return
+    val color = Color(theme.foreground).copy(alpha = 0.6f)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(Color(theme.background))
+            .navigationBarsPadding()
+            .height(26.dp)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            info.chapterTitle ?: "",
+            color = color,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        val middle = info.pagesLeftInChapter?.let { if (it == 0) "Last page of chapter" else "$it page${if (it == 1) "" else "s"} left in chapter" }
+            ?: info.page?.let { p -> info.totalPages?.let { "Page $p of $it" } }
+        middle?.let {
+            Text(it, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+        }
+        Text("${(info.bookFraction * 100).roundToInt()}%", color = color, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** Shown while you pull past the end (or start) of a chapter in scroll mode. */
+@Composable
+private fun ChapterPullIndicator(pull: Float, info: ProgressInfo?, modifier: Modifier) {
+    val next = pull > 0
+    val ready = kotlin.math.abs(pull) >= 1f
+    val title = if (next) info?.nextChapterTitle else info?.prevChapterTitle
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+        shadowElevation = 6.dp,
+        modifier = modifier.padding(24.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(
+                progress = { kotlin.math.abs(pull) },
+                strokeWidth = 3.dp,
+                color = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    when {
+                        ready && next -> "Release for next chapter"
+                        ready -> "Release for previous chapter"
+                        next -> "Keep scrolling for next chapter"
+                        else -> "Keep scrolling for previous chapter"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                title?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
         }
     }
 }
@@ -357,9 +489,10 @@ private fun SettingsSheet(vm: ReaderViewModel) {
             }
 
             HorizontalDivider()
-            SwitchSetting("Continuous scrolling", "Scroll instead of turning pages", s.scroll) { update(s.copy(scroll = it)) }
+            SwitchSetting("Continuous scrolling", "Scroll instead of turning pages. Keep scrolling at the end of a chapter to go on to the next", s.scroll) { update(s.copy(scroll = it)) }
             SwitchSetting("Volume keys turn pages", null, s.volumeKeys) { update(s.copy(volumeKeys = it)) }
             SwitchSetting("Keep screen on while reading", null, s.keepScreenOn) { update(s.copy(keepScreenOn = it)) }
+            SwitchSetting("Reading footer", "Chapter, pages left and progress under the text", s.footer) { update(s.copy(footer = it)) }
         }
     }
 }

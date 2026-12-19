@@ -1,4 +1,4 @@
-package app.lumen.reader.library
+package io.github.lv0rd.tinreader.library
 
 import android.os.Build
 import androidx.compose.foundation.background
@@ -33,9 +33,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.lumen.reader.ui.Accent
-import app.lumen.reader.ui.AppThemeSettings
-import app.lumen.reader.ui.ThemeMode
+import io.github.lv0rd.tinreader.ui.Accent
+import io.github.lv0rd.tinreader.ui.AppThemeSettings
+import io.github.lv0rd.tinreader.ui.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable

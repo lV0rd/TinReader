@@ -1,16 +1,22 @@
-# Lumen Reader
+# TinReader
 
 A free, open Android ebook reader. Nothing is locked behind a paywall.
 
 Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
 
-## What works in v0.1
+## What works in v0.2
 
 **Library**
-- Import EPUB and PDF (several at once), or "Open with Lumen" from any file manager
-- Cover grid with reading progress, search, sort (recent / title / author / progress)
-- Long-press to remove a book
+- **Scan folders**: pick a folder and TinReader finds every EPUB and PDF in it and its subfolders.
+  Books are read in place (no copies), and new files are picked up automatically on launch or with Rescan
+- Or pick files directly, or "Open with TinReader" from any file manager
+- **Shelves**: import into your main library, then put books on the shelves you create.
+  A book can be on several shelves. Optionally choose a shelf while importing
+- Long-press to select books, then add them to shelves, take them off, or remove them
+- **Your order**: drag shelves into the order you want, and arrange books by hand ("My order" sort);
+  nothing is sorted or placed for you unless you pick a sort
+- Cover grid with reading progress, search, sort (recent / title / author / progress / my order)
 
 **Reading**
 - EPUB (reflowable) and PDF
@@ -37,13 +43,13 @@ Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 |---|---|
 | 2 | Text-to-speech read-aloud with sentence highlighting (Readium TTS); in-book full-text search; dictionary / translate on selection; reading stats & streaks |
 | 3 | Sync via WebDAV / Nextcloud / a folder on Google Drive or OneDrive (progress, highlights, bookmarks); backup & restore to a file |
-| 4 | More formats: CBZ/CBR comics, TXT, FB2, MOBI/AZW3 (DRM-free); PDF highlights & annotations; collections / shelves, tags; OPDS catalogs (Project Gutenberg, Standard Ebooks, Calibre server) |
+| 4 | More formats: CBZ/CBR comics, TXT, FB2, MOBI/AZW3 (DRM-free); PDF highlights & annotations; tags; OPDS catalogs (Project Gutenberg, Standard Ebooks, Calibre server) |
 | 5 | Custom fonts (load your own .ttf), page-turn animations, tablet / foldable two-page layout, home-screen widget "continue reading" |
 
 ## Building
 
 1. Install [Android Studio](https://developer.android.com/studio) (it includes the Android SDK and Java 17).
-2. **File → Open** and choose this `LumenReader` folder. Let Gradle sync (first time takes a few minutes).
+2. **File → Open** and choose this project folder. Let Gradle sync (first time takes a few minutes).
 3. On your phone: **Settings → About phone → Software information**, tap **Build number** 7 times,
    then in **Developer options** turn on **USB debugging**.
 4. Plug the phone in, pick it in the device dropdown, press **Run ▶**.
@@ -52,7 +58,7 @@ Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 
 Copyright (C) 2026 lV0rd
 
-Lumen Reader is free software: you can redistribute it and/or modify it under the terms of the
+TinReader is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version. See [LICENSE](LICENSE).
 

@@ -1,4 +1,4 @@
-package app.lumen.reader.library
+package io.github.lv0rd.tinreader.library
 
 import android.content.Intent
 import android.os.Bundle
@@ -10,14 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.lumen.reader.LumenApp
-import app.lumen.reader.reader.ReaderActivity
-import app.lumen.reader.ui.LumenTheme
+import io.github.lv0rd.tinreader.TinReaderApp
+import io.github.lv0rd.tinreader.reader.ReaderActivity
+import io.github.lv0rd.tinreader.ui.TinReaderTheme
 
 class MainActivity : ComponentActivity() {
 
     private val vm: LibraryViewModel by viewModels {
-        viewModelFactory { initializer { LibraryViewModel((application as LumenApp).container) } }
+        viewModelFactory { initializer { LibraryViewModel((application as TinReaderApp).container, applicationContext) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,10 +25,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handleViewIntent(intent)
 
-        val themeStore = (application as LumenApp).container.appTheme
+        val themeStore = (application as TinReaderApp).container.appTheme
         setContent {
             val theme by themeStore.settings.collectAsStateWithLifecycle()
-            LumenTheme(theme) {
+            TinReaderTheme(theme) {
                 LibraryScreen(
                     vm = vm,
                     themeSettings = theme,
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         handleViewIntent(intent)
     }
 
-    /** A file opened from another app ("Open with Lumen") is imported into the library. */
+    /** A file opened from another app ("Open with TinReader") is imported into the library. */
     private fun handleViewIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_VIEW) intent.data?.let { vm.import(listOf(it)) }
     }

@@ -1,4 +1,4 @@
-package app.lumen.reader.reader
+package io.github.lv0rd.tinreader.reader
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +37,8 @@ data class ReaderSettings(
     val scroll: Boolean = false,
     val volumeKeys: Boolean = true,
     val keepScreenOn: Boolean = true,
+    /** Slim line at the bottom while reading: chapter, pages left, percent. */
+    val footer: Boolean = true,
 ) {
     fun toEpubPreferences() = EpubPreferences(
         theme = when (theme) {
@@ -74,8 +76,14 @@ class ReaderPrefsStore(context: Context) {
             .putBoolean("scroll", s.scroll)
             .putBoolean("volumeKeys", s.volumeKeys)
             .putBoolean("keepScreenOn", s.keepScreenOn)
+            .putBoolean("footer", s.footer)
             .apply()
     }
+
+    /** Your reading speed in seconds per page, learned while you read (starts at about a minute). */
+    var secondsPerPage: Double
+        get() = sp.getFloat("secondsPerPage", 55f).toDouble()
+        set(value) { sp.edit().putFloat("secondsPerPage", value.toFloat()).apply() }
 
     private fun load(): ReaderSettings {
         val d = ReaderSettings()
@@ -90,6 +98,7 @@ class ReaderPrefsStore(context: Context) {
             scroll = sp.getBoolean("scroll", d.scroll),
             volumeKeys = sp.getBoolean("volumeKeys", d.volumeKeys),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
+            footer = sp.getBoolean("footer", d.footer),
         )
     }
 }

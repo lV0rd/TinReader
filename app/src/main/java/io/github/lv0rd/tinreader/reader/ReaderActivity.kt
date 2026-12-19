@@ -1,4 +1,4 @@
-package app.lumen.reader.reader
+package io.github.lv0rd.tinreader.reader
 
 import android.content.Context
 import android.content.Intent
@@ -7,6 +7,13 @@ import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.graphics.Rect
+import kotlin.math.abs
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -26,9 +33,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.lumen.reader.LumenApp
-import app.lumen.reader.R
-import app.lumen.reader.ui.LumenTheme
+import io.github.lv0rd.tinreader.TinReaderApp
+import io.github.lv0rd.tinreader.R
+import io.github.lv0rd.tinreader.ui.TinReaderTheme
 import kotlinx.coroutines.launch
 import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
 import org.readium.r2.navigator.DecorableNavigator
@@ -59,7 +66,7 @@ class ReaderActivity : AppCompatActivity() {
             Intent(context, ReaderActivity::class.java).putExtra(EXTRA_BOOK_ID, bookId)
     }
 
-    private val container get() = (application as LumenApp).container
+    private val container get() = (application as TinReaderApp).container
     private var bookId = -1L
     private lateinit var navigator: VisualNavigator
 
@@ -155,7 +162,7 @@ class ReaderActivity : AppCompatActivity() {
     @androidx.compose.runtime.Composable
     private fun Overlay() {
         val appTheme by container.appTheme.settings.collectAsStateWithLifecycle()
-        LumenTheme(appTheme) {
+        TinReaderTheme(appTheme) {
             ReaderOverlay(
                 vm = vm,
                 onBack = { finish() },
@@ -164,6 +171,7 @@ class ReaderActivity : AppCompatActivity() {
                     lifecycleScope.launch { vm.publication.locateProgression(p)?.let(::goTo) }
                 },
                 onShareNotes = ::shareNotes,
+                onChapter = ::goToAdjacentChapter,
             )
         }
     }
@@ -199,7 +207,7 @@ class ReaderActivity : AppCompatActivity() {
     private fun observe() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { navigator.currentLocator.collect { vm.locator.value = it } }
+                launch { navigator.currentLocator.collect { vm.onLocator(it) } }
 
                 launch {
                     vm.barsVisible.collect { visible ->
@@ -213,6 +221,9 @@ class ReaderActivity : AppCompatActivity() {
                 launch {
                     vm.settings.collect { s ->
                         (navigator as? EpubNavigatorFragment)?.submitPreferences(s.toEpubPreferences())
+                        // Leave room under the text for the reading footer so it never covers a line.
+                        val footerPx = if (s.footer) (26 * resources.displayMetrics.density).toInt() else 0
+                        findViewById<View>(R.id.reader_container).setPadding(0, 0, 0, footerPx)
                         if (s.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
@@ -241,6 +252,80 @@ class ReaderActivity : AppCompatActivity() {
         navigator.go(locator, animated = false)
         vm.sheet.value = ReaderSheet.None
         vm.barsVisible.value = false
+    }
+
+    private fun goToAdjacentChapter(dir: Int) {
+        vm.adjacentChapter(dir)?.let { navigator.go(it, animated = false) }
+    }
+
+    // ---- Scrolling across chapters ----
+    // Readium scrolls one chapter at a time. When you're at the bottom (or top) of a chapter and keep
+    // scrolling, we track how far you pull; letting go past the threshold moves to the next (or previous) chapter.
+
+    private var pullStartY = 0f
+    private var pullEdge = 0
+    private val pullThresholdPx by lazy { 110 * resources.displayMetrics.density }
+    private val touchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::navigator.isInitialized && vm.isEpub && vm.settings.value.scroll && vm.sheet.value == ReaderSheet.None) {
+            trackChapterPull(ev)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun trackChapterPull(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullStartY = ev.rawY
+                pullEdge = 0
+                vm.chapterPull.value = 0f
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (ev.pointerCount > 1) return
+                val dy = ev.rawY - pullStartY
+                if (pullEdge == 0) {
+                    val web = visibleWebView() ?: return
+                    val progress = vm.progress.value
+                    if (dy < -touchSlop && !web.canScrollVertically(1) && progress?.hasNext == true) {
+                        pullEdge = 1
+                        pullStartY = ev.rawY
+                    } else if (dy > touchSlop && !web.canScrollVertically(-1) && progress?.hasPrev == true) {
+                        pullEdge = -1
+                        pullStartY = ev.rawY
+                    }
+                } else {
+                    val pulled = (pullStartY - ev.rawY) * pullEdge
+                    vm.chapterPull.value = pullEdge * (pulled / pullThresholdPx).coerceIn(0f, 1f)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val pull = vm.chapterPull.value
+                if (ev.actionMasked == MotionEvent.ACTION_UP && abs(pull) >= 1f) goToAdjacentChapter(pullEdge)
+                vm.chapterPull.value = 0f
+                pullEdge = 0
+            }
+        }
+    }
+
+    /** The chapter web view currently on screen (Readium keeps neighbours loaded off screen). */
+    private fun visibleWebView(): WebView? {
+        val root = (navigator as? Fragment)?.view ?: return null
+        var best: WebView? = null
+        var bestArea = 0
+        val rect = Rect()
+        fun walk(v: View) {
+            if (v is WebView) {
+                if (v.isShown && v.getGlobalVisibleRect(rect)) {
+                    val area = rect.width() * rect.height()
+                    if (area > bestArea) { best = v; bestArea = area }
+                }
+                return
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return best
     }
 
     private fun shareNotes() {

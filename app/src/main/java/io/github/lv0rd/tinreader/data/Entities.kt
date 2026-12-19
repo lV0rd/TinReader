@@ -1,17 +1,20 @@
-package app.lumen.reader.data
+package io.github.lv0rd.tinreader.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "books")
+@Entity(tableName = "books", indices = [Index("sourceUri")])
 data class Book(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val author: String?,
-    /** Absolute path of the app's private copy of the file. */
+    /** Absolute path of the app's private copy of the file. Empty for books read in place from a folder. */
     val filePath: String,
+    /** content:// URI of a book read in place from a scanned folder; null for copied files. */
+    val sourceUri: String? = null,
     /** "epub" or "pdf". */
     val format: String,
     val coverPath: String?,
@@ -21,6 +24,8 @@ data class Book(
     val locatorJson: String? = null,
     val addedAt: Long = System.currentTimeMillis(),
     val lastOpenedAt: Long? = null,
+    /** Your own order in "My order" sorting (All books). New books go to the end. */
+    @ColumnInfo(defaultValue = "0") val sortOrder: Long = System.currentTimeMillis(),
 )
 
 @Entity(
@@ -63,4 +68,38 @@ data class Bookmark(
     val chapter: String?,
     val progression: Double,
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "shelves")
+data class Shelf(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Your own order of shelves. New shelves go to the end. */
+    val position: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "book_shelf",
+    primaryKeys = ["bookId", "shelfId"],
+    foreignKeys = [
+        ForeignKey(entity = Book::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Shelf::class, parentColumns = ["id"], childColumns = ["shelfId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("shelfId")],
+)
+data class BookShelf(
+    val bookId: Long,
+    val shelfId: Long,
+    /** Your own order of books on this shelf. Newly added books go to the end. */
+    val position: Long = System.currentTimeMillis(),
+)
+
+/** A folder the user picked; it's rescanned for new books. */
+@Entity(tableName = "folders", indices = [Index(value = ["treeUri"], unique = true)])
+data class LibraryFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val treeUri: String,
+    val name: String,
+    val addedAt: Long = System.currentTimeMillis(),
 )

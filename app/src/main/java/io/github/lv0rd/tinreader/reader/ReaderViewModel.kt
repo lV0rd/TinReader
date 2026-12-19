@@ -1,11 +1,11 @@
-package app.lumen.reader.reader
+package io.github.lv0rd.tinreader.reader
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lumen.reader.AppContainer
-import app.lumen.reader.data.Book
-import app.lumen.reader.data.Bookmark
-import app.lumen.reader.data.Highlight
+import io.github.lv0rd.tinreader.AppContainer
+import io.github.lv0rd.tinreader.data.Book
+import io.github.lv0rd.tinreader.data.Bookmark
+import io.github.lv0rd.tinreader.data.Highlight
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +19,7 @@ import org.json.JSONObject
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import kotlin.math.abs
 
 val HighlightColors = listOf(0xFFFFE066, 0xFF8BE28B, 0xFF7CC4FF, 0xFFFF8FB8, 0xFFFFB86B).map { it.toInt() }
@@ -33,6 +34,32 @@ sealed interface ReaderSheet {
 data class HighlightEditor(val existing: Highlight?, val locator: Locator, val text: String)
 
 data class TocEntry(val link: Link, val title: String, val depth: Int)
+
+/** Everything the progress bar and footer show. Page counts are Readium "positions" (about one screen of text each). */
+data class ProgressInfo(
+    val chapterTitle: String?,
+    val pageInChapter: Int?,
+    val pagesInChapter: Int?,
+    val page: Int?,
+    val totalPages: Int?,
+    val bookFraction: Double,
+    val minutesLeftChapter: Int?,
+    val minutesLeftBook: Int?,
+    /** Where each chapter starts, 0..1, for the marks on the slider. */
+    val chapterStarts: List<Float>,
+    val prevChapterTitle: String?,
+    val nextChapterTitle: String?,
+    val hasPrev: Boolean,
+    val hasNext: Boolean,
+) {
+    val pagesLeftInChapter: Int? get() = if (pageInChapter != null && pagesInChapter != null) pagesInChapter - pageInChapter else null
+}
+
+fun formatMinutes(min: Int): String = when {
+    min < 1 -> "less than a minute"
+    min < 60 -> "$min min"
+    else -> "${min / 60} h ${min % 60} min"
+}
 
 fun Locator.toJsonString(): String = toJSON().toString()
 fun String.toLocator(): Locator? = runCatching { Locator.fromJSON(JSONObject(this)) }.getOrNull()
@@ -54,6 +81,15 @@ class ReaderViewModel(
     val bookmarks = bookmarkDao.observe(book.id).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val locator = MutableStateFlow<Locator?>(null)
+
+    /** Pages (positions) of each file in the book, in reading order. Loaded once in the background. */
+    private val positionsByResource = MutableStateFlow<List<List<Locator>>>(emptyList())
+
+    /** -1..1 while you pull past the top (-) or bottom (+) of a chapter in scroll mode; 1 = release to continue. */
+    val chapterPull = MutableStateFlow(0f)
+    private val secondsPerPage = MutableStateFlow(container.readerPrefs.secondsPerPage)
+    private var lastPage: Int? = null
+    private var lastPageTime = 0L
     val barsVisible = MutableStateFlow(false)
     val sheet = MutableStateFlow<ReaderSheet>(ReaderSheet.None)
     val highlightEditor = MutableStateFlow<HighlightEditor?>(null)
@@ -68,6 +104,79 @@ class ReaderViewModel(
         walk(publication.tableOfContents, 0)
     }
 
+    private fun Link.key() = url().removeFragment().toString()
+    private fun Locator.key() = href.removeFragment().toString()
+
+    /** Chapter names from the table of contents, by file; falls back to the file's own title. */
+    private val chapterTitles: Map<String, String> = buildMap {
+        toc.forEach { e -> putIfAbsent(e.link.key(), e.title) }
+    }
+
+    private fun resourceIndex(loc: Locator?): Int {
+        val key = loc?.key() ?: return -1
+        return publication.readingOrder.indexOfFirst { it.key() == key }
+    }
+
+    private fun titleOfResource(i: Int): String? {
+        val link = publication.readingOrder.getOrNull(i) ?: return null
+        return chapterTitles[link.key()] ?: link.title
+    }
+
+    /** Start of the next chapter (dir = 1) or end of the previous one (dir = -1). */
+    fun adjacentChapter(dir: Int): Locator? {
+        val link = publication.readingOrder.getOrNull(resourceIndex(locator.value) + dir) ?: return null
+        val start = publication.locatorFromLink(link) ?: return null
+        return start.copyWithLocations(progression = if (dir < 0) 1.0 else 0.0)
+    }
+
+    val progress: StateFlow<ProgressInfo?> = combine(locator, positionsByResource, secondsPerPage) { loc, pbr, spp ->
+        loc ?: return@combine null
+        val idx = resourceIndex(loc)
+        val page = loc.locations.position
+        val total = pbr.sumOf { it.size }.takeIf { it > 0 }
+        val chapterPages = if (isEpub) pbr.getOrNull(idx) else null
+        val first = chapterPages?.firstOrNull()?.locations?.position
+        val pageInChapter = if (page != null && first != null) (page - first + 1).coerceIn(1, chapterPages?.size ?: 1) else null
+        val pagesInChapter = chapterPages?.size?.takeIf { it > 0 }
+        fun minutes(pages: Int?) = pages?.let { ((it * spp) / 60.0).toInt() }
+        ProgressInfo(
+            chapterTitle = if (isEpub) titleOfResource(idx) ?: loc.title else loc.title,
+            pageInChapter = pageInChapter,
+            pagesInChapter = pagesInChapter,
+            page = page,
+            totalPages = total,
+            bookFraction = loc.locations.totalProgression ?: 0.0,
+            minutesLeftChapter = minutes(if (pageInChapter != null && pagesInChapter != null) pagesInChapter - pageInChapter + 1 else null),
+            minutesLeftBook = minutes(if (page != null && total != null) total - page + 1 else null),
+            chapterStarts = if (isEpub && pbr.size in 2..120) {
+                pbr.drop(1).mapNotNull { it.firstOrNull()?.locations?.totalProgression?.toFloat() }
+            } else emptyList(),
+            prevChapterTitle = if (isEpub) titleOfResource(idx - 1) else null,
+            nextChapterTitle = if (isEpub) titleOfResource(idx + 1) else null,
+            hasPrev = isEpub && idx > 0,
+            hasNext = isEpub && idx in 0 until publication.readingOrder.size - 1,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Called on every page change: updates the position and learns how fast you read. */
+    fun onLocator(loc: Locator) {
+        locator.value = loc
+        val page = loc.locations.position ?: return
+        val now = System.currentTimeMillis()
+        val prev = lastPage
+        if (prev != null && page > prev && page - prev <= 3) {
+            // Only count normal page turns: ignore jumps, skimming (<4 s) and breaks (>10 min).
+            val perPage = (now - lastPageTime) / 1000.0 / (page - prev)
+            if (perPage in 4.0..600.0) {
+                val updated = secondsPerPage.value * 0.85 + perPage * 0.15
+                secondsPerPage.value = updated
+                container.readerPrefs.secondsPerPage = updated
+            }
+        }
+        lastPage = page
+        lastPageTime = now
+    }
+
     /** The bookmark at the current page, if any. */
     val currentBookmark: StateFlow<Bookmark?> = combine(locator, bookmarks) { loc, bms ->
         val p = loc?.locations?.totalProgression ?: return@combine null
@@ -75,6 +184,9 @@ class ReaderViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        viewModelScope.launch {
+            positionsByResource.value = runCatching { publication.positionsByReadingOrder() }.getOrDefault(emptyList())
+        }
         // Save reading position, debounced so page flips don't hammer the database.
         viewModelScope.launch {
             locator.filterNotNull().debounce(400).collect { loc ->

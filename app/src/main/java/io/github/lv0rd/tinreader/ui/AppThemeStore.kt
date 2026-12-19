@@ -1,4 +1,4 @@
-package app.lumen.reader.ui
+package io.github.lv0rd.tinreader.ui
 
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow

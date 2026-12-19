@@ -1,10 +1,10 @@
-package app.lumen.reader.data
+package io.github.lv0rd.tinreader.data
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
-import app.lumen.reader.AppContainer
+import io.github.lv0rd.tinreader.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
@@ -12,12 +12,18 @@ import org.readium.r2.shared.publication.services.cover
 import java.io.File
 import java.util.UUID
 
-/** Copies a picked file into private storage, reads its metadata and cover, and adds it to the library. */
+/** Adds books to the library: either copies a picked file, or references a file in a scanned folder in place. */
 class BookImporter(private val context: Context, private val container: AppContainer) {
 
     private val booksDir get() = File(context.filesDir, "books").apply { mkdirs() }
     private val coversDir get() = File(context.filesDir, "covers").apply { mkdirs() }
 
+    /** Books removed by the user from a scanned folder, so a rescan doesn't bring them back. */
+    private val excluded = context.getSharedPreferences("excluded_sources", Context.MODE_PRIVATE)
+
+    fun isExcluded(sourceUri: String) = excluded.contains(sourceUri)
+
+    /** Single file picked by the user: copied into private storage. */
     suspend fun import(uri: Uri): Result<Book> = withContext(Dispatchers.IO) {
         runCatching {
             val name = displayName(uri) ?: "book"
@@ -33,41 +39,62 @@ class BookImporter(private val context: Context, private val container: AppConta
                 file.delete()
                 error("Unsupported or damaged file: $name")
             }
-
             try {
-                val format = when {
-                    publication.conformsTo(Publication.Profile.EPUB) -> "epub"
-                    publication.conformsTo(Publication.Profile.PDF) -> "pdf"
-                    else -> {
-                        file.delete()
-                        error("This format isn't supported yet: $name")
-                    }
-                }
-
-                val coverFile = publication.cover()?.let { bitmap ->
-                    File(coversDir, "${file.nameWithoutExtension}.jpg").also { f ->
-                        f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                    }
-                }
-
-                val book = Book(
-                    title = publication.metadata.title?.takeIf { it.isNotBlank() }
-                        ?: name.substringBeforeLast('.'),
-                    author = publication.metadata.authors.joinToString { it.name }.ifBlank { null },
-                    filePath = file.absolutePath,
-                    format = format,
-                    coverPath = coverFile?.absolutePath,
-                )
-                book.copy(id = container.db.bookDao().insert(book))
+                addToLibrary(publication, name, filePath = file.absolutePath, sourceUri = null)
+            } catch (e: Exception) {
+                file.delete()
+                throw e
             } finally {
                 publication.close()
             }
         }
     }
 
+    /** File found in a scanned folder: read in place, never copied, never deleted by the app. */
+    suspend fun importInPlace(uri: Uri, name: String): Result<Book> = withContext(Dispatchers.IO) {
+        runCatching {
+            val publication = container.openPublication(uri) ?: error("Unsupported or damaged file: $name")
+            try {
+                addToLibrary(publication, name, filePath = "", sourceUri = uri.toString())
+            } finally {
+                publication.close()
+            }
+        }
+    }
+
+    private suspend fun addToLibrary(publication: Publication, name: String, filePath: String, sourceUri: String?): Book {
+        val format = when {
+            publication.conformsTo(Publication.Profile.EPUB) -> "epub"
+            publication.conformsTo(Publication.Profile.PDF) -> "pdf"
+            else -> error("This format isn't supported yet: $name")
+        }
+        val coverFile = publication.cover()?.let { bitmap ->
+            File(coversDir, "${UUID.randomUUID()}.jpg").also { f ->
+                f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            }
+        }
+        val book = Book(
+            title = publication.metadata.title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'),
+            author = publication.metadata.authors.joinToString { it.name }.ifBlank { null },
+            filePath = filePath,
+            sourceUri = sourceUri,
+            format = format,
+            coverPath = coverFile?.absolutePath,
+        )
+        return book.copy(id = container.db.bookDao().insert(book))
+    }
+
+    /** Removes a book from the library. Only the app's own copies are deleted; files in your folders are left alone. */
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {
         container.db.bookDao().delete(book)
-        File(book.filePath).delete()
+        if (book.sourceUri == null) File(book.filePath).delete()
+        else excluded.edit().putBoolean(book.sourceUri, true).apply()
+        book.coverPath?.let { File(it).delete() }
+    }
+
+    /** Removes books without excluding them (used when a whole folder is removed). */
+    suspend fun forget(book: Book) = withContext(Dispatchers.IO) {
+        container.db.bookDao().delete(book)
         book.coverPath?.let { File(it).delete() }
     }
 
