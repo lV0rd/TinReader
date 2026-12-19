@@ -2,6 +2,12 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.7.2] - 2026-12-19
+
+### Changed
+- The logo mark (ensō and 本) is 20% smaller inside its black square, on the launcher icon, in the app
+  and on the GitHub page, for a calmer, more balanced icon
+
 ## [0.7.1] - 2026-12-19
 
 ### Changed
