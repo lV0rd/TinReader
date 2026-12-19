@@ -1,9 +1,19 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+// Release signing. The key never goes in the repository: it comes from environment variables
+// (GitHub Actions secrets) or from a keystore.properties file on your own computer (git-ignored).
+val keyProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun secret(env: String, prop: String): String? = System.getenv(env) ?: keyProps.getProperty(prop)
+val releaseStore: String? = secret("TINREADER_KEYSTORE", "storeFile")
 
 android {
     namespace = "io.github.lv0rd.tinreader"
@@ -21,9 +31,24 @@ android {
         arg("room.schemaLocation", "$projectDir/schemas")
     }
 
+    // Release signing. The key never goes in the repository: it comes from environment variables
+    // (GitHub Actions secrets) or from a keystore.properties file on your own computer (git-ignored).
+
+    signingConfigs {
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = secret("TINREADER_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = secret("TINREADER_KEY_ALIAS", "keyAlias") ?: "tinreader"
+                keyPassword = secret("TINREADER_KEY_PASSWORD", "keyPassword") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseStore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -40,6 +65,11 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    lint {
+        // This lifecycle check crashes lint with Kotlin 2.0 (a known lint bug); TinReader doesn't use LiveData.
+        disable += "NullSafeMutableLiveData"
     }
 
     packaging {

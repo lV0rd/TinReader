@@ -12,3 +12,4 @@ build.log
 *.aab
 *.jks
 *.keystore
+keystore.properties

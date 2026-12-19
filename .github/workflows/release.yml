@@ -1,0 +1,65 @@
+# Builds a signed TinReader APK whenever a version tag (v1.2.3) is pushed,
+# and attaches it to that version's GitHub Release with the notes from CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::The KEYSTORE_BASE64 secret is missing"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed APK
+        env:
+          TINREADER_KEYSTORE: ${{ runner.temp }}/release.jks
+          TINREADER_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TINREADER_KEY_ALIAS: tinreader
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          VERSION="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/release/app-release.apk "TinReader-$VERSION.apk"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          printf '\n### Install\nDownload **TinReader-%s.apk** below and open it on your phone. Already have TinReader? It updates itself from About & updates.\n' "$VERSION" >> notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "TinReader-$VERSION.apk" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" "TinReader-$VERSION.apk" --title "TinReader $VERSION" --notes-file notes.md --latest
+          fi
+      # Clean up the key file
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
