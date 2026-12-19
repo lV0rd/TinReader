@@ -55,6 +55,7 @@ class AppContainer(context: Context) {
     val importer = BookImporter(context, this)
     val folderScanner = FolderScanner(context, this)
     val readerRepository = ReaderRepository(this)
+    val updater = io.github.lv0rd.tinreader.update.Updater(context)
 
     suspend fun openPublication(file: File): Publication? = openPublication(file.toUrl())
 

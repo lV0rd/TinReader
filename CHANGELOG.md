@@ -2,6 +2,20 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- **In-app updates**: TinReader checks GitHub Releases (once a day when you open it, or when you
+  tap Check for updates), shows what's new, downloads the update and opens Android's installer.
+  The first time, Android asks you to allow TinReader to install updates
+- **About & updates** in the side drawer: version, update check, automatic checks on/off, links to
+  release notes and the source code
+
+### Privacy
+- TinReader now has internet access, used only to talk to GitHub for update checks and downloads.
+  No tracking, no analytics. Turn off automatic checks in About & updates and it never goes online
+  unless you tap Check for updates
+
 ## [0.4.0] - 2026-12-19
 
 ### Library

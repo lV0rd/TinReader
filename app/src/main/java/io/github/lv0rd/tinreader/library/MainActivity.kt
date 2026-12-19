@@ -23,7 +23,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handleViewIntent(intent)
+        if (savedInstanceState == null) {
+            handleViewIntent(intent)
+            (application as TinReaderApp).container.updater.checkOnLaunch()
+        }
 
         val themeStore = (application as TinReaderApp).container.appTheme
         setContent {
@@ -31,6 +34,7 @@ class MainActivity : ComponentActivity() {
             TinReaderTheme(theme) {
                 LibraryScreen(
                     vm = vm,
+                    updater = (application as TinReaderApp).container.updater,
                     themeSettings = theme,
                     onThemeChange = themeStore::update,
                     onOpen = { book ->

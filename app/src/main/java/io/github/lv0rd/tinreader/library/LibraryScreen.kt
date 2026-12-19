@@ -114,6 +114,7 @@ import java.io.File
 @Composable
 fun LibraryScreen(
     vm: LibraryViewModel,
+    updater: io.github.lv0rd.tinreader.update.Updater,
     themeSettings: AppThemeSettings,
     onThemeChange: (AppThemeSettings) -> Unit,
     onOpen: (Book) -> Unit,
@@ -145,6 +146,13 @@ fun LibraryScreen(
     /** The shelf you chose for books you're adding (null = none). */
     var importShelfId by remember { mutableStateOf<Long?>(null) }
     val selecting = selection.isNotEmpty()
+    var aboutSheet by remember { mutableStateOf(false) }
+    var updateDialog by remember { mutableStateOf(false) }
+    val updatePrompt by updater.prompt.collectAsStateWithLifecycle()
+    val updateState by updater.state.collectAsStateWithLifecycle()
+    val updateReady = updateState is io.github.lv0rd.tinreader.update.UpdateState.Available ||
+        updateState is io.github.lv0rd.tinreader.update.UpdateState.Downloading ||
+        updateState is io.github.lv0rd.tinreader.update.UpdateState.ReadyToInstall
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
@@ -180,6 +188,8 @@ fun LibraryScreen(
                 onManage = { manageShelves = true; scope.launch { drawerState.close() } },
                 onFolders = { foldersSheet = true; scope.launch { drawerState.close() } },
                 onAppearance = { appearanceSheet = true; scope.launch { drawerState.close() } },
+                updateReady = updateReady,
+                onAbout = { aboutSheet = true; scope.launch { drawerState.close() } },
             )
         },
     ) {
@@ -313,6 +323,13 @@ fun LibraryScreen(
             }
         }
     }
+    }
+
+    if (aboutSheet) {
+        io.github.lv0rd.tinreader.update.AboutSheet(updater, onShowUpdate = { updateDialog = true }, onDismiss = { aboutSheet = false })
+    }
+    if (updateDialog || updatePrompt) {
+        io.github.lv0rd.tinreader.update.UpdateDialog(updater, onDismiss = { updateDialog = false; updater.prompt.value = false })
     }
 
     if (appearanceSheet) AppearanceSheet(themeSettings, onChange = onThemeChange, onDismiss = { appearanceSheet = false })
@@ -454,6 +471,8 @@ private fun LibraryDrawer(
     onManage: () -> Unit,
     onFolders: () -> Unit,
     onAppearance: () -> Unit,
+    updateReady: Boolean,
+    onAbout: () -> Unit,
 ) {
     ModalDrawerSheet(Modifier.width(300.dp)) {
         LazyColumn(contentPadding = PaddingValues(12.dp)) {
@@ -505,6 +524,15 @@ private fun LibraryDrawer(
             }
             item {
                 NavigationDrawerItem(label = { Text("Appearance") }, icon = { Icon(Icons.Default.Palette, null) }, selected = false, onClick = onAppearance)
+            }
+            item {
+                NavigationDrawerItem(
+                    label = { Text("About & updates") },
+                    icon = { Icon(Icons.Default.Info, null) },
+                    badge = if (updateReady) ({ Text("Update", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }) else null,
+                    selected = false,
+                    onClick = onAbout,
+                )
             }
         }
     }

@@ -5,7 +5,7 @@ A free, open Android ebook reader. Nothing is locked behind a paywall.
 Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
 
-## What works in v0.4
+## What works in v0.5
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
 
@@ -29,6 +29,10 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Detailed progress: chapter name, page X of Y in chapter, pages and time left (from your reading speed), chapter marks on the slider, previous/next chapter
 - Optional reading footer (time, chapter, progress); in scroll mode, keep scrolling to move on to the next chapter
 - Search in the book, auto scroll, and a toolbar you arrange yourself
+
+**Updates**
+- Built-in updater: checks GitHub Releases, shows what's new, downloads and installs (you confirm)
+- Privacy: the only network access is to GitHub, for updates. No tracking or analytics. Automatic checks can be turned off
 - Table of contents
 
 **Highlights, notes, bookmarks**
