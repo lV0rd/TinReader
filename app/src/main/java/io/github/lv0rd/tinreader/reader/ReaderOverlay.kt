@@ -5,81 +5,65 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lv0rd.tinreader.data.Bookmark
 import io.github.lv0rd.tinreader.data.Highlight
+import kotlinx.coroutines.delay
 import org.readium.r2.shared.publication.Locator
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.text.DateFormat
+import java.util.Date
+import java.util.UUID
 import kotlin.math.roundToInt
+
+private const val MAX_TOOLBAR = 6
+
+fun ReaderTool.icon(bookmarked: Boolean = false, scroll: Boolean = false): ImageVector = when (this) {
+    ReaderTool.CONTENTS -> Icons.AutoMirrored.Filled.List
+    ReaderTool.SEARCH -> Icons.Default.Search
+    ReaderTool.TEXT -> Icons.Default.TextFields
+    ReaderTool.THEMES -> Icons.Default.Palette
+    ReaderTool.BOOKMARK -> if (bookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder
+    ReaderTool.HIGHLIGHTS -> Icons.Default.BorderColor
+    ReaderTool.AUTO_SCROLL -> Icons.Default.SlowMotionVideo
+    ReaderTool.SCROLL_MODE -> if (scroll) Icons.Default.AutoStories else Icons.Default.SwapVert
+}
 
 @Composable
 fun ReaderOverlay(
@@ -89,54 +73,50 @@ fun ReaderOverlay(
     onGoToProgression: (Double) -> Unit,
     onShareNotes: () -> Unit,
     onChapter: (Int) -> Unit,
+    onSearchResult: (Locator) -> Unit,
 ) {
     val bars by vm.barsVisible.collectAsStateWithLifecycle()
     val info by vm.progress.collectAsStateWithLifecycle()
     val pull by vm.chapterPull.collectAsStateWithLifecycle()
-    val readerSettings by vm.settings.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val colors by vm.colors.collectAsStateWithLifecycle()
     val sheet by vm.sheet.collectAsStateWithLifecycle()
-    val locator by vm.locator.collectAsStateWithLifecycle()
     val bookmark by vm.currentBookmark.collectAsStateWithLifecycle()
     val editor by vm.highlightEditor.collectAsStateWithLifecycle()
+    val autoScroll by vm.autoScroll.collectAsStateWithLifecycle()
+
+    val available = ReaderTool.entries.filter { it.availableFor(vm) }
+    val onTool: (ReaderTool) -> Unit = { tool ->
+        when (tool) {
+            ReaderTool.CONTENTS -> vm.sheet.value = ReaderSheet.Navigation
+            ReaderTool.SEARCH -> vm.sheet.value = ReaderSheet.Search
+            ReaderTool.TEXT -> vm.sheet.value = ReaderSheet.Settings
+            ReaderTool.THEMES -> vm.sheet.value = ReaderSheet.Themes
+            ReaderTool.BOOKMARK -> vm.toggleBookmark()
+            ReaderTool.HIGHLIGHTS -> vm.sheet.value = ReaderSheet.Highlights
+            ReaderTool.AUTO_SCROLL -> vm.toggleAutoScroll()
+            ReaderTool.SCROLL_MODE -> vm.updateSettings(s.copy(scroll = !s.scroll))
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
-        if (readerSettings.footer && !bars) {
-            ReadingFooter(info, readerSettings.theme, Modifier.align(Alignment.BottomCenter))
+        if (s.footer && !bars) {
+            ReadingFooter(info, colors, s.clock, Modifier.align(Alignment.BottomCenter))
         }
         if (pull != 0f) {
             ChapterPullIndicator(pull, info, Modifier.align(if (pull > 0) Alignment.BottomCenter else Alignment.TopCenter))
         }
+        if (autoScroll && !bars) {
+            AutoScrollControl(vm, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp))
+        }
+
         AnimatedVisibility(
             visible = bars,
             enter = slideInVertically { -it } + fadeIn(),
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                        Text(vm.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        vm.book.author?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                    IconButton(onClick = vm::toggleBookmark) {
-                        Icon(if (bookmark != null) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Bookmark")
-                    }
-                    IconButton(onClick = { vm.sheet.value = ReaderSheet.Navigation }) {
-                        Icon(Icons.AutoMirrored.Filled.List, "Contents, bookmarks and highlights")
-                    }
-                    if (vm.isEpub) {
-                        IconButton(onClick = { vm.sheet.value = ReaderSheet.Settings }) {
-                            Icon(Icons.Default.TextFields, "Reading settings")
-                        }
-                    }
-                }
-            }
+            TopBar(vm, s, available, bookmark != null, onBack, onTool, onShareNotes)
         }
 
         AnimatedVisibility(
@@ -145,125 +125,602 @@ fun ReaderOverlay(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            BottomBar(info, onGoToProgression, onChapter)
+            Surface(tonalElevation = 3.dp, shadowElevation = 6.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 4.dp)) {
+                    ProgressSection(info, onGoToProgression, onChapter)
+                    val tools = s.toolbar.filter { it in available }
+                    if (tools.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            tools.forEach { tool ->
+                                val active = (tool == ReaderTool.BOOKMARK && bookmark != null) || (tool == ReaderTool.AUTO_SCROLL && autoScroll)
+                                IconButton(onClick = { onTool(tool) }) {
+                                    Icon(
+                                        tool.icon(bookmark != null, s.scroll),
+                                        tool.label,
+                                        tint = if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
     when (sheet) {
-        ReaderSheet.Navigation -> NavigationSheet(vm, onGoTo, onShareNotes)
-        ReaderSheet.Settings -> SettingsSheet(vm)
+        ReaderSheet.Navigation -> NavigationSheet(vm, onGoTo, onShareNotes, initialTab = 0)
+        ReaderSheet.Highlights -> NavigationSheet(vm, onGoTo, onShareNotes, initialTab = 2)
+        ReaderSheet.Settings -> TextSheet(vm)
+        ReaderSheet.Themes -> ThemesSheet(vm)
+        ReaderSheet.Search -> SearchSheet(vm, onSearchResult)
+        ReaderSheet.Toolbar -> ToolbarSheet(vm, available)
         ReaderSheet.None -> Unit
     }
 
     editor?.let { HighlightDialog(vm, it) }
 }
 
-@Composable
-private fun BottomBar(info: ProgressInfo?, onGoToProgression: (Double) -> Unit, onChapter: (Int) -> Unit) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val fraction = info?.bookFraction?.toFloat() ?: 0f
-    val shown = dragging ?: fraction
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun ReaderTool.availableFor(vm: ReaderViewModel) = when (this) {
+    ReaderTool.SEARCH -> vm.searchable
+    ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.SCROLL_MODE, ReaderTool.AUTO_SCROLL -> vm.isEpub
+    else -> true
+}
 
+@Composable
+private fun TopBar(
+    vm: ReaderViewModel,
+    s: ReaderSettings,
+    available: List<ReaderTool>,
+    bookmarked: Boolean,
+    onBack: () -> Unit,
+    onTool: (ReaderTool) -> Unit,
+    onShareNotes: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            // Chapter name and where you are in it
-            Column(Modifier.padding(horizontal = 8.dp)) {
-                Text(
-                    info?.chapterTitle ?: "",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val chapterLine = buildList {
-                    if (info?.pageInChapter != null && info.pagesInChapter != null) {
-                        add("Page ${info.pageInChapter} of ${info.pagesInChapter} in chapter")
-                        val left = info.pagesLeftInChapter ?: 0
-                        add(if (left == 0) "last page" else "$left left")
-                    }
-                    info?.minutesLeftChapter?.let { add("~${formatMinutes(it)}") }
-                }.joinToString(" · ")
-                if (chapterLine.isNotEmpty()) {
-                    Text(chapterLine, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(vm.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                vm.book.author?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onChapter(-1) }, enabled = info?.hasPrev == true) {
-                    Icon(Icons.Default.SkipPrevious, "Previous chapter${info?.prevChapterTitle?.let { ": $it" } ?: ""}")
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    // Chapter marks behind the slider
-                    val tick = MaterialTheme.colorScheme.outline
-                    Canvas(Modifier.fillMaxWidth().height(14.dp).padding(horizontal = 10.dp)) {
-                        info?.chapterStarts?.forEach { p ->
-                            val x = size.width * p
-                            drawLine(tick, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5f)
-                        }
+            if (vm.isEpub && ReaderTool.THEMES !in s.toolbar) {
+                IconButton(onClick = { onTool(ReaderTool.THEMES) }) { Icon(Icons.Default.Palette, "Reading themes") }
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // Tools that aren't on your toolbar
+                    available.filter { it !in s.toolbar }.forEach { tool ->
+                        DropdownMenuItem(
+                            text = { Text(tool.label) },
+                            leadingIcon = { Icon(tool.icon(bookmarked, s.scroll), null) },
+                            onClick = { menu = false; onTool(tool) },
+                        )
                     }
-                    Slider(
-                        value = shown,
-                        onValueChange = { dragging = it },
-                        onValueChangeFinished = {
-                            dragging?.let { onGoToProgression(it.toDouble()) }
-                            dragging = null
-                        },
+                    if (available.any { it !in s.toolbar }) HorizontalDivider()
+                    if (vm.isEpub) {
+                        CheckItem("Tap edges to turn pages", s.tapToTurn) { vm.updateSettings(s.copy(tapToTurn = it)) }
+                    }
+                    CheckItem("Volume keys turn pages", s.volumeKeys) { vm.updateSettings(s.copy(volumeKeys = it)) }
+                    CheckItem("Keep screen on", s.keepScreenOn) { vm.updateSettings(s.copy(keepScreenOn = it)) }
+                    CheckItem("Reading footer", s.footer) { vm.updateSettings(s.copy(footer = it)) }
+                    if (s.footer) CheckItem("Clock in footer", s.clock) { vm.updateSettings(s.copy(clock = it)) }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Customize toolbar") },
+                        leadingIcon = { Icon(Icons.Default.Tune, null) },
+                        onClick = { menu = false; vm.sheet.value = ReaderSheet.Toolbar },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Export highlights") },
+                        leadingIcon = { Icon(Icons.Default.IosShare, null) },
+                        onClick = { menu = false; onShareNotes() },
                     )
                 }
-                IconButton(onClick = { onChapter(1) }, enabled = info?.hasNext == true) {
-                    Icon(Icons.Default.SkipNext, "Next chapter${info?.nextChapterTitle?.let { ": $it" } ?: ""}")
-                }
-            }
-
-            // Whole-book numbers
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (info?.page != null && info.totalPages != null && dragging == null) "Page ${info.page} of ${info.totalPages}" else "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = muted,
-                    modifier = Modifier.weight(1f),
-                )
-                Text("${(shown * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    info?.minutesLeftBook?.let { "~${formatMinutes(it)} left" } ?: "",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = muted,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }
 }
 
-/** Slim always-on line under the text: chapter, pages left in it, and overall percent. */
 @Composable
-private fun ReadingFooter(info: ProgressInfo?, theme: ReaderTheme, modifier: Modifier) {
+private fun CheckItem(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        trailingIcon = { Checkbox(checked = checked, onCheckedChange = null) },
+        onClick = { onChange(!checked) },
+    )
+}
+
+@Composable
+private fun ProgressSection(info: ProgressInfo?, onGoToProgression: (Double) -> Unit, onChapter: (Int) -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val fraction = info?.bookFraction?.toFloat() ?: 0f
+    val shown = dragging ?: fraction
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Text(info?.chapterTitle ?: "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val chapterLine = buildList {
+                if (info?.pageInChapter != null && info.pagesInChapter != null) {
+                    add("Page ${info.pageInChapter} of ${info.pagesInChapter} in chapter")
+                    val left = info.pagesLeftInChapter ?: 0
+                    add(if (left == 0) "last page" else "$left left")
+                }
+                info?.minutesLeftChapter?.let { add("~${formatMinutes(it)}") }
+            }.joinToString(" · ")
+            if (chapterLine.isNotEmpty()) {
+                Text(chapterLine, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onChapter(-1) }, enabled = info?.hasPrev == true) {
+                Icon(Icons.Default.SkipPrevious, "Previous chapter${info?.prevChapterTitle?.let { ": $it" } ?: ""}")
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val tick = MaterialTheme.colorScheme.outline
+                Canvas(Modifier.fillMaxWidth().height(14.dp).padding(horizontal = 10.dp)) {
+                    info?.chapterStarts?.forEach { p ->
+                        val x = size.width * p
+                        drawLine(tick, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5f)
+                    }
+                }
+                Slider(
+                    value = shown,
+                    onValueChange = { dragging = it },
+                    onValueChangeFinished = {
+                        dragging?.let { onGoToProgression(it.toDouble()) }
+                        dragging = null
+                    },
+                )
+            }
+            IconButton(onClick = { onChapter(1) }, enabled = info?.hasNext == true) {
+                Icon(Icons.Default.SkipNext, "Next chapter${info?.nextChapterTitle?.let { ": $it" } ?: ""}")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (info?.page != null && info.totalPages != null && dragging == null) "Page ${info.page} of ${info.totalPages}" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = muted,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${(shown * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
+            Text(
+                info?.minutesLeftBook?.let { "~${formatMinutes(it)} left" } ?: "",
+                style = MaterialTheme.typography.labelMedium,
+                color = muted,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Slim always-on line under the text: clock, chapter with page in chapter, and overall percent. */
+@Composable
+private fun ReadingFooter(info: ProgressInfo?, colors: ReaderColors, clock: Boolean, modifier: Modifier) {
     info ?: return
-    val color = Color(theme.foreground).copy(alpha = 0.6f)
+    val color = Color(colors.foreground).copy(alpha = 0.6f)
+    val time by produceState(now()) {
+        while (true) {
+            value = now()
+            delay(15_000)
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
-            .background(Color(theme.background))
+            .background(Color(colors.background))
             .navigationBarsPadding()
             .height(26.dp)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val style = MaterialTheme.typography.labelSmall
+        Box(Modifier.weight(1f)) {
+            if (clock) Text(time, color = color, style = style)
+        }
+        val inChapter = if (info.pageInChapter != null && info.pagesInChapter != null) " (${info.pageInChapter}/${info.pagesInChapter})" else ""
         Text(
-            info.chapterTitle ?: "",
+            (info.chapterTitle ?: "") + inChapter,
             color = color,
-            style = MaterialTheme.typography.labelSmall,
+            style = style,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(3f),
         )
-        val middle = info.pagesLeftInChapter?.let { if (it == 0) "Last page of chapter" else "$it page${if (it == 1) "" else "s"} left in chapter" }
-            ?: info.page?.let { p -> info.totalPages?.let { "Page $p of $it" } }
-        middle?.let {
-            Text(it, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+        Text("%.1f%%".format(info.bookFraction * 100), color = color, style = style, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+private fun now(): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+
+/** Floating pill while auto scroll runs: pause, speed, stop. */
+@Composable
+private fun AutoScrollControl(vm: ReaderViewModel, modifier: Modifier) {
+    val paused by vm.autoScrollPaused.collectAsStateWithLifecycle()
+    val s by vm.settings.collectAsStateWithLifecycle()
+    Surface(shape = RoundedCornerShape(50), tonalElevation = 6.dp, shadowElevation = 8.dp, modifier = modifier.alpha(0.92f)) {
+        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.autoScrollPaused.value = !paused }) {
+                Icon(if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, if (paused) "Resume" else "Pause")
+            }
+            IconButton(onClick = { vm.updateSettings(s.copy(autoScrollSpeed = (s.autoScrollSpeed - 1).coerceAtLeast(1))) }) {
+                Icon(Icons.Default.Remove, "Slower")
+            }
+            Text("Speed ${s.autoScrollSpeed}", style = MaterialTheme.typography.labelLarge)
+            IconButton(onClick = { vm.updateSettings(s.copy(autoScrollSpeed = (s.autoScrollSpeed + 1).coerceAtMost(10))) }) {
+                Icon(Icons.Default.Add, "Faster")
+            }
+            IconButton(onClick = vm::toggleAutoScroll) { Icon(Icons.Default.Close, "Stop auto scroll") }
         }
-        Text("${(info.bookFraction * 100).roundToInt()}%", color = color, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+
+// ---------------- Reading themes ----------------
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ThemesSheet(vm: ReaderViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val custom by vm.customThemes.collectAsStateWithLifecycle()
+    val bookTheme by vm.bookThemeId.collectAsStateWithLifecycle()
+    var thisBook by remember { mutableStateOf(bookTheme != null) }
+    var editing by remember { mutableStateOf<ReaderColors?>(null) }
+    val selectedId = if (thisBook) bookTheme ?: s.themeId else s.themeId
+
+    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("Reading themes", style = MaterialTheme.typography.titleLarge)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = !thisBook, onClick = { thisBook = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("All books") }
+                SegmentedButton(selected = thisBook, onClick = { thisBook = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("This book") }
+            }
+            if (thisBook && bookTheme != null) {
+                TextButton(onClick = { vm.pickTheme(s.themeId, thisBookOnly = false); thisBook = false }, contentPadding = PaddingValues(0.dp)) {
+                    Text("Use the all-books theme for this book")
+                }
+            }
+
+            Label("Presets")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ReaderThemes.presets.forEach { t ->
+                    ThemeSwatch(t, t.id == selectedId, onClick = { vm.pickTheme(t.id, thisBook) })
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("My themes")
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {
+                    val base = vm.colors.value
+                    editing = ReaderColors("custom-" + UUID.randomUUID(), "My theme", base.background, base.foreground)
+                }) { Icon(Icons.Default.Add, "New theme") }
+            }
+            if (custom.isEmpty()) {
+                Text("Make your own: tap + and pick page and text colors.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    custom.forEach { t ->
+                        ThemeSwatch(t, t.id == selectedId, onClick = { vm.pickTheme(t.id, thisBook) }, onLongClick = { editing = t })
+                    }
+                }
+                Text("Long-press one of your themes to edit or delete it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
+    editing?.let { t ->
+        ThemeEditorDialog(
+            initial = t,
+            isNew = custom.none { it.id == t.id },
+            onSave = { vm.saveCustomTheme(it); vm.pickTheme(it.id, thisBook); editing = null },
+            onDelete = { vm.deleteCustomTheme(t.id); editing = null },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ThemeSwatch(t: ReaderColors, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp)) {
+        Box(
+            Modifier
+                .size(58.dp)
+                .clip(CircleShape)
+                .background(Color(t.background))
+                .border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    CircleShape,
+                )
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Aa", color = Color(t.foreground), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            t.name,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+private val PageSwatches = listOf(
+    0xFFFFFFFF, 0xFFFBF7EE, 0xFFF4ECD8, 0xFFE9D8BC, 0xFFE3EDDD, 0xFFDDE7F0, 0xFFEDE3F0,
+    0xFF383D49, 0xFF2B2B2B, 0xFF1E1E1E, 0xFF14181F, 0xFF1B2A22, 0xFF2A1F1A, 0xFF000000,
+)
+private val TextSwatches = listOf(
+    0xFF000000, 0xFF1A1A1A, 0xFF2B2620, 0xFF5B4636, 0xFF25342A, 0xFF1F2A44, 0xFF4A3A55,
+    0xFFFFFFFF, 0xFFE2E4EA, 0xFFDDDDDD, 0xFFC8C8C8, 0xFFE8D9B5, 0xFFB8D8C0, 0xFF9DB7D9,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeEditorDialog(
+    initial: ReaderColors,
+    isNew: Boolean,
+    onSave: (ReaderColors) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    var bg by remember { mutableLongStateOf(initial.background) }
+    var fg by remember { mutableLongStateOf(initial.foreground) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "New theme" else "Edit theme") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Live preview
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(bg)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(14.dp)) {
+                    Text("The quick brown fox jumps over the lazy dog.", color = Color(fg), style = MaterialTheme.typography.bodyLarge)
+                }
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                ColorPicker("Page", bg, PageSwatches) { bg = it }
+                ColorPicker("Text", fg, TextSwatches) { fg = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(initial.copy(name = name.ifBlank { "My theme" }, background = bg, foreground = fg)) }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorPicker(title: String, value: Long, swatches: List<Long>, onChange: (Long) -> Unit) {
+    var hex by remember(value) { mutableStateOf("%06X".format(value and 0xFFFFFF)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label(title)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            swatches.forEach { c ->
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color(c))
+                        .border(if ((c and 0xFFFFFF) == (value and 0xFFFFFF)) 3.dp else 1.dp, if ((c and 0xFFFFFF) == (value and 0xFFFFFF)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable { onChange(c) },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = hex,
+            onValueChange = { v ->
+                hex = v.removePrefix("#").take(6).uppercase()
+                if (hex.length == 6) hex.toLongOrNull(16)?.let { onChange(0xFF000000 or it) }
+            },
+            prefix = { Text("#") },
+            label = { Text("$title color") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+// ---------------- Text & layout ----------------
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TextSheet(vm: ReaderViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val update = vm::updateSettings
+
+    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text("Text & layout", style = MaterialTheme.typography.titleLarge)
+
+            Label("Reading mode")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SegmentedButton(selected = !s.scroll, onClick = { update(s.copy(scroll = false)) }, shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    icon = { Icon(Icons.Default.AutoStories, null, Modifier.size(18.dp)) }) { Text("Pages") }
+                SegmentedButton(selected = s.scroll, onClick = { update(s.copy(scroll = true)) }, shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    icon = { Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp)) }) { Text("Scrolling") }
+            }
+            if (s.scroll) {
+                Text("Keep scrolling at the end of a chapter to go on to the next.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Label("Font")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderFont.entries.forEach { f ->
+                    FilterChip(
+                        selected = s.font == f,
+                        onClick = { update(s.copy(font = f)) },
+                        label = { Text(f.label) },
+                        leadingIcon = if (s.font == f) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
+                    )
+                }
+            }
+
+            SliderSetting("Text size", s.fontSize, 0.6..2.5, "${(s.fontSize * 100).roundToInt()}%") { update(s.copy(fontSize = it)) }
+
+            SwitchSetting("Book's original layout", "Turn off to control line spacing and margins yourself", s.publisherStyles) {
+                update(s.copy(publisherStyles = it))
+            }
+            if (!s.publisherStyles) {
+                SliderSetting("Line spacing", s.lineHeight, 1.0..2.2, "%.1f".format(s.lineHeight)) { update(s.copy(lineHeight = it)) }
+                SliderSetting("Margins", s.pageMargins, 0.5..2.5, "%.1f×".format(s.pageMargins)) { update(s.copy(pageMargins = it)) }
+                SwitchSetting("Justify text", null, s.justify) { update(s.copy(justify = it)) }
+            }
+        }
+    }
+}
+
+// ---------------- Search ----------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchSheet(vm: ReaderViewModel, onResult: (Locator) -> Unit) {
+    val savedQuery by vm.searchQuery.collectAsStateWithLifecycle()
+    val results by vm.searchResults.collectAsStateWithLifecycle()
+    val busy by vm.searchBusy.collectAsStateWithLifecycle()
+    var text by remember { mutableStateOf(savedQuery) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (savedQuery.isEmpty()) focus.requestFocus() }
+
+    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text("Search in this book") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                trailingIcon = {
+                    if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.search("") }) { Icon(Icons.Default.Close, "Clear") }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { vm.search(text.trim()) }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
+            )
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                val label = when {
+                    savedQuery.isBlank() -> "Type a word or phrase and press search"
+                    busy -> "Searching… ${results.size} found"
+                    results.isEmpty() -> "No results for “$savedQuery”"
+                    results.size >= 500 -> "500+ results"
+                    else -> "${results.size} result${if (results.size == 1) "" else "s"}"
+                }
+                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn {
+                items(results) { loc ->
+                    val t = loc.text
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onResult(loc) }
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                    ) {
+                        loc.title?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            buildAnnotatedString {
+                                append("…" + (t.before ?: "").takeLast(60).trimStart())
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, background = MaterialTheme.colorScheme.primaryContainer)) { append(t.highlight ?: "") }
+                                append((t.after ?: "").take(80).trimEnd() + "…")
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                }
+            }
+        }
+    }
+}
+
+// ---------------- Toolbar ----------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ToolbarSheet(vm: ReaderViewModel, available: List<ReaderTool>) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    // All tools in one list: the ones on your toolbar first (in your order), then the rest.
+    val list = remember { (s.toolbar.filter { it in available } + available.filter { it !in s.toolbar }).toMutableStateList() }
+    var onBar by remember { mutableStateOf(s.toolbar.filter { it in available }.toSet()) }
+    fun save() = vm.updateSettings(vm.settings.value.copy(toolbar = list.filter { it in onBar }))
+
+    val listState = rememberLazyListState()
+    val reorder = rememberReorderableLazyListState(listState) { from, to ->
+        val fromIdx = from.index - 1
+        val toIdx = to.index - 1
+        if (fromIdx in list.indices && toIdx in list.indices) list.add(toIdx, list.removeAt(fromIdx))
+    }
+
+    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            item(key = "header") {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text("Customize toolbar", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Tick up to $MAX_TOOLBAR tools for the bar at the bottom; the rest stay in the ⋮ menu. Drag ≡ to change the order.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            items(list, key = { it.name }) { tool ->
+                ReorderableItem(reorder, key = tool.name) { dragging ->
+                    Surface(tonalElevation = if (dragging) 6.dp else 0.dp, shadowElevation = if (dragging) 6.dp else 0.dp) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val checked = tool in onBar
+                            Checkbox(
+                                checked = checked,
+                                enabled = checked || onBar.size < MAX_TOOLBAR,
+                                onCheckedChange = { on -> onBar = if (on) onBar + tool else onBar - tool; save() },
+                            )
+                            Icon(tool.icon(), null, Modifier.padding(horizontal = 8.dp))
+                            Text(tool.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = {},
+                                modifier = Modifier.draggableHandle(onDragStopped = { save() }),
+                            ) { Icon(Icons.Default.DragHandle, "Drag to reorder") }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -314,10 +771,10 @@ private fun ChapterPullIndicator(pull: Float, info: ProgressInfo?, modifier: Mod
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NavigationSheet(vm: ReaderViewModel, onGoTo: (Locator) -> Unit, onShareNotes: () -> Unit) {
+private fun NavigationSheet(vm: ReaderViewModel, onGoTo: (Locator) -> Unit, onShareNotes: () -> Unit, initialTab: Int) {
     val highlights by vm.highlights.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(initialTab) }
 
     ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
         PrimaryTabRow(selectedTabIndex = tab) {
@@ -416,84 +873,6 @@ private fun HighlightList(highlights: List<Highlight>, onGoTo: (Locator) -> Unit
 private fun EmptyHint(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsSheet(vm: ReaderViewModel) {
-    val s by vm.settings.collectAsStateWithLifecycle()
-    val update = vm::updateSettings
-
-    ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text("Reading settings", style = MaterialTheme.typography.titleLarge)
-
-            Label("Theme")
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ReaderTheme.entries.forEach { t ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(Color(t.background))
-                                .border(
-                                    if (s.theme == t) 3.dp else 1.dp,
-                                    if (s.theme == t) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    CircleShape,
-                                )
-                                .clickable { update(s.copy(theme = t)) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Aa", color = Color(t.foreground), style = MaterialTheme.typography.titleMedium)
-                        }
-                        Text(t.label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-
-            Label("Font")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReaderFont.entries.forEach { f ->
-                    FilterChip(
-                        selected = s.font == f,
-                        onClick = { update(s.copy(font = f)) },
-                        label = { Text(f.label) },
-                        leadingIcon = if (s.font == f) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
-                    )
-                }
-            }
-
-            SliderSetting("Text size", s.fontSize, 0.6..2.5, "${(s.fontSize * 100).roundToInt()}%") {
-                update(s.copy(fontSize = it))
-            }
-
-            SwitchSetting(
-                "Book's original layout",
-                "Turn off to control line spacing and margins yourself",
-                s.publisherStyles,
-            ) { update(s.copy(publisherStyles = it)) }
-
-            if (!s.publisherStyles) {
-                SliderSetting("Line spacing", s.lineHeight, 1.0..2.2, "%.1f".format(s.lineHeight)) {
-                    update(s.copy(lineHeight = it))
-                }
-                SliderSetting("Margins", s.pageMargins, 0.5..2.5, "%.1f×".format(s.pageMargins)) {
-                    update(s.copy(pageMargins = it))
-                }
-                SwitchSetting("Justify text", null, s.justify) { update(s.copy(justify = it)) }
-            }
-
-            HorizontalDivider()
-            SwitchSetting("Continuous scrolling", "Scroll instead of turning pages. Keep scrolling at the end of a chapter to go on to the next", s.scroll) { update(s.copy(scroll = it)) }
-            SwitchSetting("Volume keys turn pages", null, s.volumeKeys) { update(s.copy(volumeKeys = it)) }
-            SwitchSetting("Keep screen on while reading", null, s.keepScreenOn) { update(s.copy(keepScreenOn = it)) }
-            SwitchSetting("Reading footer", "Chapter, pages left and progress under the text", s.footer) { update(s.copy(footer = it)) }
-        }
     }
 }
 

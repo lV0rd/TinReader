@@ -2,6 +2,30 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.4.0] - 2026-12-19
+
+### Library
+- New look: a rounded search bar at the top (type to filter instantly), and your shelves moved
+  into a side drawer (☰), in your own order, with Library folders and Appearance
+- Big **Continue reading** card for the book you read last; your other books in progress sit
+  under it in **Also reading**
+- Filters: **All**, **Reading**, **Finished**, **Not started**
+- Cleaner covers: rounded corners, a small progress badge, a PDF badge only on PDFs, ✓ on
+  finished books
+
+### Reader
+- **Reading themes**: 8 presets (Paper, Ivory, Sepia, Linen, Mint, Dusk, Night, Black), plus
+  **your own themes** with any page and text colors. Pick a theme for all books or just this book
+- **Search in the book**: results with the surrounding text; tap one to jump there (it gets
+  underlined)
+- **Customizable toolbar**: choose up to 6 tools for the bottom bar and their order; everything
+  else is in the ⋮ menu
+- **Auto scroll**: glides through the text in scroll mode (and on into the next chapter), or
+  turns pages at a steady pace; pause, speed and stop from a small floating control
+- **Tap edges to turn pages** can now be turned off (then any tap opens the menus)
+- Reading footer now shows the time, the chapter with your page in it, and progress to 0.1%
+- Text & layout sheet with a Pages / Scrolling switch
+
 ## [0.3.0] - 2026-12-19
 
 ### Library

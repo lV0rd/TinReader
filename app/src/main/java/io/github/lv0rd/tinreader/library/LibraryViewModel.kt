@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class StatusFilter(val label: String) { ALL("All"), READING("Reading"), FINISHED("Finished"), UNREAD("Not started") }
+
 enum class ViewMode(val label: String) { GRID("Grid"), COMPACT("Compact grid"), LIST("List") }
 
 enum class SortMode(val label: String) { RECENT("Recently read"), TITLE("Title"), AUTHOR("Author"), PROGRESS("Progress"), CUSTOM("My order") }
@@ -41,6 +43,8 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
     val sort = MutableStateFlow(
         runCatching { SortMode.valueOf(prefs.getString("sort", null)!!) }.getOrDefault(SortMode.RECENT)
     )
+
+    val statusFilter = MutableStateFlow(StatusFilter.ALL)
 
     val viewMode = MutableStateFlow(
         runCatching { ViewMode.valueOf(prefs.getString("view", null)!!) }.getOrDefault(ViewMode.GRID)

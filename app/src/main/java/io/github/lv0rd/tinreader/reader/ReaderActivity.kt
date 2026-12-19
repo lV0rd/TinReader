@@ -59,6 +59,7 @@ class ReaderActivity : AppCompatActivity() {
         private const val EXTRA_BOOK_ID = "bookId"
         private const val NAVIGATOR_TAG = "navigator"
         private const val HIGHLIGHTS_GROUP = "highlights"
+        private const val SEARCH_GROUP = "search"
         private const val MENU_HIGHLIGHT = 1001
         private const val MENU_NOTE = 1002
 
@@ -130,7 +131,11 @@ class ReaderActivity : AppCompatActivity() {
         if (opened.book.format == "epub") {
             supportFragmentManager.fragmentFactory = EpubNavigatorFactory(opened.publication).createFragmentFactory(
                 initialLocator = initialLocator,
-                initialPreferences = container.readerPrefs.settings.value.toEpubPreferences(),
+                initialPreferences = container.readerPrefs.let { prefs ->
+                    prefs.settings.value.toEpubPreferences(
+                        prefs.resolve(prefs.bookTheme(opened.book.id)) ?: prefs.resolve(prefs.settings.value.themeId) ?: ReaderThemes.presets.first()
+                    )
+                },
                 configuration = EpubNavigatorFragment.Configuration(selectionActionModeCallback = selectionCallback),
             )
             navigatorClass = EpubNavigatorFragment::class.java
@@ -172,6 +177,10 @@ class ReaderActivity : AppCompatActivity() {
                 },
                 onShareNotes = ::shareNotes,
                 onChapter = ::goToAdjacentChapter,
+                onSearchResult = { loc ->
+                    vm.searchHit.value = loc
+                    goTo(loc)
+                },
             )
         }
     }
@@ -187,7 +196,8 @@ class ReaderActivity : AppCompatActivity() {
                 val width = window.decorView.width.toFloat()
                 if (width <= 0f) return false
                 val x = event.point.x / width
-                if (x in 0.3f..0.7f) {
+                // With "tap edges to turn pages" off (or while auto scrolling), any tap shows the menus.
+                if (!vm.settings.value.tapToTurn || vm.autoScroll.value || x in 0.3f..0.7f) {
                     vm.toggleBars()
                     return true
                 }
@@ -219,8 +229,8 @@ class ReaderActivity : AppCompatActivity() {
                 }
 
                 launch {
-                    vm.settings.collect { s ->
-                        (navigator as? EpubNavigatorFragment)?.submitPreferences(s.toEpubPreferences())
+                    kotlinx.coroutines.flow.combine(vm.settings, vm.colors) { s, c -> s to c }.collect { (s, colors) ->
+                        (navigator as? EpubNavigatorFragment)?.submitPreferences(s.toEpubPreferences(colors))
                         // Leave room under the text for the reading footer so it never covers a line.
                         val footerPx = if (s.footer) (26 * resources.displayMetrics.density).toInt() else 0
                         findViewById<View>(R.id.reader_container).setPadding(0, 0, 0, footerPx)
@@ -229,7 +239,15 @@ class ReaderActivity : AppCompatActivity() {
                     }
                 }
 
+                launch { runAutoScroll() }
+
                 (navigator as? DecorableNavigator)?.let { decorable ->
+                    launch {
+                        vm.searchHit.collect { hit ->
+                            val list = hit?.let { listOf(Decoration("search", it, Decoration.Style.Underline(tint = 0xFFFF9800.toInt()))) } ?: emptyList()
+                            decorable.applyDecorations(list, SEARCH_GROUP)
+                        }
+                    }
                     launch {
                         vm.highlights.collect { list ->
                             val decorations = list.mapNotNull { h ->
@@ -268,6 +286,10 @@ class ReaderActivity : AppCompatActivity() {
     private val touchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> touching = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
+        }
         if (::navigator.isInitialized && vm.isEpub && vm.settings.value.scroll && vm.sheet.value == ReaderSheet.None) {
             trackChapterPull(ev)
         }
@@ -326,6 +348,55 @@ class ReaderActivity : AppCompatActivity() {
         }
         walk(root)
         return best
+    }
+
+    // ---- Auto scroll ----
+    // Scroll mode: glides the page down smoothly and moves on to the next chapter at the end.
+    // Page mode: turns the page at a steady pace. Pauses while you touch the screen or a menu is open.
+
+    @Volatile private var touching = false
+
+    private suspend fun runAutoScroll() {
+        val density = resources.displayMetrics.density
+        var carry = 0f
+        var pageTimer = 0L
+        var lastFrame = System.nanoTime()
+        while (true) {
+            kotlinx.coroutines.delay(16)
+            val nowNs = System.nanoTime()
+            val dt = ((nowNs - lastFrame) / 1_000_000L).coerceAtMost(100L)
+            lastFrame = nowNs
+            val s = vm.settings.value
+            val running = vm.autoScroll.value && !vm.autoScrollPaused.value && !touching &&
+                !vm.barsVisible.value && vm.sheet.value == ReaderSheet.None && vm.isEpub
+            if (!running) { pageTimer = 0L; carry = 0f; continue }
+            if (s.scroll) {
+                val web = visibleWebView() ?: continue
+                // speed 1 = 12 dp/s ... 10 = 120 dp/s
+                carry += s.autoScrollSpeed * 12f * density * dt / 1000f
+                val step = carry.toInt()
+                if (step > 0) {
+                    carry -= step
+                    if (web.canScrollVertically(1)) {
+                        web.scrollBy(0, step)
+                    } else if (vm.progress.value?.hasNext == true) {
+                        goToAdjacentChapter(1)
+                        kotlinx.coroutines.delay(900)
+                    } else {
+                        vm.autoScroll.value = false
+                    }
+                }
+            } else {
+                // speed 1 = a page every 60 s ... 10 = every 8 s
+                pageTimer += dt
+                val interval = (60_000L - (s.autoScrollSpeed - 1) * 5_800L)
+                if (pageTimer >= interval) {
+                    pageTimer = 0L
+                    val moved = (navigator as? OverflowableNavigator)?.goForward() ?: false
+                    if (!moved) vm.autoScroll.value = false
+                }
+            }
+        }
     }
 
     private fun shareNotes() {

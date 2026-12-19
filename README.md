@@ -5,7 +5,7 @@ A free, open Android ebook reader. Nothing is locked behind a paywall.
 Native Kotlin + Jetpack Compose (Material 3), built on the open-source
 [Readium Kotlin toolkit](https://github.com/readium/kotlin-toolkit) for rendering.
 
-## What works in v0.3
+## What works in v0.4
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases](https://github.com/lV0rd/TinReader/releases) to download the app.
 
@@ -18,7 +18,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Long-press to select books, then add them to shelves, take them off, or remove them
 - **Your order**: drag shelves into the order you want, and arrange books by hand ("My order" sort);
   nothing is sorted or placed for you unless you pick a sort
-- **Continue reading** section for the books you're reading; finished books (marked by you, or automatically at 99%) lead the rest of the library
+- Search bar, shelves in a side drawer, **Continue reading** card, filters (All / Reading / Finished / Not started)
+- **Also reading** row for the other books you're reading; finished books (marked by you, or automatically at 99%) lead the rest of the library
 - Grid, compact grid or list view; search; sort (recent / title / author / progress / my order)
 
 **Reading**
@@ -26,7 +27,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Tap the middle of the screen for menus, tap the edges or use the volume keys to turn pages
 - Remembers your exact position in every book
 - Detailed progress: chapter name, page X of Y in chapter, pages and time left (from your reading speed), chapter marks on the slider, previous/next chapter
-- Optional reading footer; in scroll mode, keep scrolling to move on to the next chapter
+- Optional reading footer (time, chapter, progress); in scroll mode, keep scrolling to move on to the next chapter
+- Search in the book, auto scroll, and a toolbar you arrange yourself
 - Table of contents
 
 **Highlights, notes, bookmarks**
@@ -36,7 +38,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version, and [Releases
 - Export all highlights and notes as Markdown (share to Obsidian, Keep, Docs…)
 
 **Customization**
-- Reader themes: Light, Sepia, Dark, Black (AMOLED)
+- 8 reading themes (Paper, Ivory, Sepia, Linen, Mint, Dusk, Night, Black) plus your own, for all books or just one
 - Font, text size, line spacing, margins, justification, paged or continuous scrolling
 - App theme: System / Light / Dark, pure-black AMOLED mode, Material You wallpaper colors or 6 accent colors
 - Keep screen on while reading

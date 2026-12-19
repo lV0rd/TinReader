@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import org.readium.r2.shared.publication.services.search.isSearchable
+import org.readium.r2.shared.publication.services.search.search
 import org.json.JSONObject
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
@@ -28,6 +31,10 @@ sealed interface ReaderSheet {
     data object None : ReaderSheet
     data object Navigation : ReaderSheet
     data object Settings : ReaderSheet
+    data object Themes : ReaderSheet
+    data object Search : ReaderSheet
+    data object Toolbar : ReaderSheet
+    data object Highlights : ReaderSheet
 }
 
 /** A highlight being created (from a text selection) or edited (tapped in the text). */
@@ -93,6 +100,78 @@ class ReaderViewModel(
     val barsVisible = MutableStateFlow(false)
     val sheet = MutableStateFlow<ReaderSheet>(ReaderSheet.None)
     val highlightEditor = MutableStateFlow<HighlightEditor?>(null)
+
+    // ---- Reading themes ----
+    private val prefs = container.readerPrefs
+    val customThemes: StateFlow<List<ReaderColors>> = prefs.customThemes
+    /** A theme picked for this book only (null = the theme for all books). */
+    val bookThemeId = MutableStateFlow(prefs.bookTheme(book.id))
+    val colors: StateFlow<ReaderColors> = combine(settings, customThemes, bookThemeId) { s, _, bookTheme ->
+        prefs.resolve(bookTheme) ?: prefs.resolve(s.themeId) ?: ReaderThemes.presets.first()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, prefs.resolve(prefs.bookTheme(book.id)) ?: prefs.resolve(settings.value.themeId) ?: ReaderThemes.presets.first())
+
+    fun pickTheme(id: String, thisBookOnly: Boolean) {
+        if (thisBookOnly) {
+            bookThemeId.value = id
+            prefs.setBookTheme(book.id, id)
+        } else {
+            bookThemeId.value = null
+            prefs.setBookTheme(book.id, null)
+            updateSettings(settings.value.copy(themeId = id))
+        }
+    }
+
+    fun saveCustomTheme(theme: ReaderColors) = prefs.saveCustomTheme(theme)
+
+    fun deleteCustomTheme(id: String) {
+        prefs.deleteCustomTheme(id)
+        if (bookThemeId.value == id) { bookThemeId.value = null; prefs.setBookTheme(book.id, null) }
+        if (settings.value.themeId == id) updateSettings(settings.value.copy(themeId = "LIGHT"))
+    }
+
+    // ---- Auto scroll ----
+    val autoScroll = MutableStateFlow(false)
+    val autoScrollPaused = MutableStateFlow(false)
+
+    fun toggleAutoScroll() {
+        autoScroll.value = !autoScroll.value
+        autoScrollPaused.value = false
+        if (autoScroll.value) { barsVisible.value = false; sheet.value = ReaderSheet.None }
+    }
+
+    // ---- Search in the book ----
+    val searchable = publication.isSearchable
+    val searchQuery = MutableStateFlow("")
+    val searchResults = MutableStateFlow<List<Locator>>(emptyList())
+    val searchBusy = MutableStateFlow(false)
+    val searchHit = MutableStateFlow<Locator?>(null)
+    private var searchJob: Job? = null
+
+    fun search(query: String) {
+        searchJob?.cancel()
+        searchQuery.value = query
+        searchResults.value = emptyList()
+        searchHit.value = null
+        if (query.isBlank()) return
+        searchJob = viewModelScope.launch {
+            searchBusy.value = true
+            try {
+                val iterator = publication.search(query) ?: return@launch
+                try {
+                    val found = mutableListOf<Locator>()
+                    while (found.size < 500) {
+                        val page = iterator.next().getOrNull() ?: break
+                        found += page.locators
+                        searchResults.value = found.toList()
+                    }
+                } finally {
+                    iterator.close()
+                }
+            } finally {
+                searchBusy.value = false
+            }
+        }
+    }
 
     val toc: List<TocEntry> = buildList {
         fun walk(links: List<Link>, depth: Int) {

@@ -4,17 +4,37 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.preferences.Color
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.navigator.preferences.Theme
 
-enum class ReaderTheme(val label: String, val background: Long, val foreground: Long) {
-    LIGHT("Light", 0xFFFFFFFF, 0xFF121212),
-    SEPIA("Sepia", 0xFFFAF4E8, 0xFF5B4636),
-    DARK("Dark", 0xFF1E1E1E, 0xFFDDDDDD),
-    BLACK("Black", 0xFF000000, 0xFFC8C8C8),
+/** A reading theme: page and text colors. Presets ship with the app; you can make your own. */
+data class ReaderColors(val id: String, val name: String, val background: Long, val foreground: Long) {
+    val isDark: Boolean
+        get() {
+            val r = (background shr 16 and 0xFF) / 255.0
+            val g = (background shr 8 and 0xFF) / 255.0
+            val b = (background and 0xFF) / 255.0
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45
+        }
+}
+
+object ReaderThemes {
+    // The ids LIGHT, SEPIA, DARK and BLACK match the themes of earlier versions, so your choice carries over.
+    val presets = listOf(
+        ReaderColors("LIGHT", "Paper", 0xFFFFFFFF, 0xFF1A1A1A),
+        ReaderColors("IVORY", "Ivory", 0xFFFBF7EE, 0xFF2B2620),
+        ReaderColors("SEPIA", "Sepia", 0xFFF4ECD8, 0xFF5B4636),
+        ReaderColors("LINEN", "Linen", 0xFFE9D8BC, 0xFF3B2F25),
+        ReaderColors("MINT", "Mint", 0xFFE3EDDD, 0xFF25342A),
+        ReaderColors("DUSK", "Dusk", 0xFF383D49, 0xFFE2E4EA),
+        ReaderColors("DARK", "Night", 0xFF1E1E1E, 0xFFDDDDDD),
+        ReaderColors("BLACK", "Black", 0xFF000000, 0xFFC8C8C8),
+    )
 }
 
 /** Font choices; null css = the book's own font. */
@@ -25,8 +45,20 @@ enum class ReaderFont(val label: String, val css: String?) {
     MONO("Mono", "monospace"),
 }
 
+/** Buttons you can put on the reader's toolbar (the rest live in the ⋮ menu). */
+enum class ReaderTool(val label: String) {
+    CONTENTS("Contents"),
+    SEARCH("Search in book"),
+    TEXT("Text & layout"),
+    THEMES("Reading themes"),
+    BOOKMARK("Bookmark this page"),
+    HIGHLIGHTS("Highlights & notes"),
+    AUTO_SCROLL("Auto scroll"),
+    SCROLL_MODE("Switch pages / scrolling"),
+}
+
 data class ReaderSettings(
-    val theme: ReaderTheme = ReaderTheme.LIGHT,
+    val themeId: String = "LIGHT",
     val font: ReaderFont = ReaderFont.ORIGINAL,
     val fontSize: Double = 1.0,
     val lineHeight: Double = 1.5,
@@ -37,17 +69,20 @@ data class ReaderSettings(
     val scroll: Boolean = false,
     val volumeKeys: Boolean = true,
     val keepScreenOn: Boolean = true,
-    /** Slim line at the bottom while reading: chapter, pages left, percent. */
+    /** Slim line at the bottom while reading: clock, chapter, progress. */
     val footer: Boolean = true,
+    val clock: Boolean = true,
+    /** Tap the left/right edges to turn pages. Off: any tap shows the menus. */
+    val tapToTurn: Boolean = true,
+    /** 1 (slow) to 10 (fast). */
+    val autoScrollSpeed: Int = 3,
+    /** Tools on the toolbar, in your order. */
+    val toolbar: List<ReaderTool> = listOf(ReaderTool.CONTENTS, ReaderTool.SEARCH, ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.BOOKMARK),
 ) {
-    fun toEpubPreferences() = EpubPreferences(
-        theme = when (theme) {
-            ReaderTheme.LIGHT -> Theme.LIGHT
-            ReaderTheme.SEPIA -> Theme.SEPIA
-            ReaderTheme.DARK, ReaderTheme.BLACK -> Theme.DARK
-        },
-        backgroundColor = Color(theme.background.toInt()),
-        textColor = Color(theme.foreground.toInt()),
+    fun toEpubPreferences(colors: ReaderColors) = EpubPreferences(
+        theme = if (colors.isDark) Theme.DARK else Theme.LIGHT,
+        backgroundColor = Color(colors.background.toInt()),
+        textColor = Color(colors.foreground.toInt()),
         fontFamily = font.css?.let { FontFamily(it) },
         fontSize = fontSize,
         lineHeight = lineHeight,
@@ -62,11 +97,13 @@ class ReaderPrefsStore(context: Context) {
     private val sp = context.getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<ReaderSettings> = _settings.asStateFlow()
+    private val _customThemes = MutableStateFlow(loadCustomThemes())
+    val customThemes: StateFlow<List<ReaderColors>> = _customThemes.asStateFlow()
 
     fun update(s: ReaderSettings) {
         _settings.value = s
         sp.edit()
-            .putString("theme", s.theme.name)
+            .putString("theme", s.themeId)
             .putString("font", s.font.name)
             .putFloat("fontSize", s.fontSize.toFloat())
             .putFloat("lineHeight", s.lineHeight.toFloat())
@@ -77,7 +114,36 @@ class ReaderPrefsStore(context: Context) {
             .putBoolean("volumeKeys", s.volumeKeys)
             .putBoolean("keepScreenOn", s.keepScreenOn)
             .putBoolean("footer", s.footer)
+            .putBoolean("clock", s.clock)
+            .putBoolean("tapToTurn", s.tapToTurn)
+            .putInt("autoScrollSpeed", s.autoScrollSpeed)
+            .putString("toolbar", s.toolbar.joinToString(",") { it.name })
             .apply()
+    }
+
+    /** Find a theme by id among presets and your own. */
+    fun resolve(id: String?): ReaderColors? =
+        id?.let { i -> ReaderThemes.presets.firstOrNull { it.id == i } ?: _customThemes.value.firstOrNull { it.id == i } }
+
+    fun saveCustomTheme(theme: ReaderColors) {
+        val list = _customThemes.value.toMutableList()
+        val i = list.indexOfFirst { it.id == theme.id }
+        if (i >= 0) list[i] = theme else list.add(theme)
+        _customThemes.value = list
+        storeCustomThemes(list)
+    }
+
+    fun deleteCustomTheme(id: String) {
+        val list = _customThemes.value.filterNot { it.id == id }
+        _customThemes.value = list
+        storeCustomThemes(list)
+    }
+
+    /** A theme just for one book; null = use the theme for all books. */
+    fun bookTheme(bookId: Long): String? = sp.getString("book_theme_$bookId", null)
+
+    fun setBookTheme(bookId: Long, id: String?) {
+        sp.edit().apply { if (id == null) remove("book_theme_$bookId") else putString("book_theme_$bookId", id) }.apply()
     }
 
     /** Your reading speed in seconds per page, learned while you read (starts at about a minute). */
@@ -85,10 +151,24 @@ class ReaderPrefsStore(context: Context) {
         get() = sp.getFloat("secondsPerPage", 55f).toDouble()
         set(value) { sp.edit().putFloat("secondsPerPage", value.toFloat()).apply() }
 
+    private fun storeCustomThemes(list: List<ReaderColors>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("bg", it.background).put("fg", it.foreground)) }
+        sp.edit().putString("custom_themes", arr.toString()).apply()
+    }
+
+    private fun loadCustomThemes(): List<ReaderColors> = runCatching {
+        val arr = JSONArray(sp.getString("custom_themes", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            ReaderColors(o.getString("id"), o.getString("name"), o.getLong("bg"), o.getLong("fg"))
+        }
+    }.getOrDefault(emptyList())
+
     private fun load(): ReaderSettings {
         val d = ReaderSettings()
         return ReaderSettings(
-            theme = runCatching { ReaderTheme.valueOf(sp.getString("theme", null)!!) }.getOrDefault(d.theme),
+            themeId = sp.getString("theme", null) ?: d.themeId,
             font = runCatching { ReaderFont.valueOf(sp.getString("font", null)!!) }.getOrDefault(d.font),
             fontSize = sp.getFloat("fontSize", d.fontSize.toFloat()).toDouble(),
             lineHeight = sp.getFloat("lineHeight", d.lineHeight.toFloat()).toDouble(),
@@ -99,6 +179,12 @@ class ReaderPrefsStore(context: Context) {
             volumeKeys = sp.getBoolean("volumeKeys", d.volumeKeys),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
             footer = sp.getBoolean("footer", d.footer),
+            clock = sp.getBoolean("clock", d.clock),
+            tapToTurn = sp.getBoolean("tapToTurn", d.tapToTurn),
+            autoScrollSpeed = sp.getInt("autoScrollSpeed", d.autoScrollSpeed),
+            toolbar = sp.getString("toolbar", null)
+                ?.split(',')?.mapNotNull { n -> runCatching { ReaderTool.valueOf(n) }.getOrNull() }
+                ?: d.toolbar,
         )
     }
 }
