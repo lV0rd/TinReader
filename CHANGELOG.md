@@ -2,6 +2,12 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [1.0.2] - 2026-12-20
+
+### Changed
+- The Contents list now highlights the chapter you're reading, also in chapters split over several
+  files, and opens scrolled to it.
+
 ## [1.0.1] - 2026-12-20
 
 ### Fixed

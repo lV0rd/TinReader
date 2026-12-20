@@ -901,18 +901,23 @@ private fun NavigationSheet(vm: ReaderViewModel, onGoTo: (Locator) -> Unit, onSh
 @Composable
 private fun TocList(vm: ReaderViewModel, onGoTo: (Locator) -> Unit) {
     if (vm.toc.isEmpty()) return EmptyHint(tr(R.string.no_toc))
-    val current = vm.locator.collectAsStateWithLifecycle().value?.href?.toString()?.substringBefore('#')
-    LazyColumn {
-        items(vm.toc) { entry ->
-            val isCurrent = current != null && entry.link.href.toString().substringBefore('#') == current
+    val loc = vm.locator.collectAsStateWithLifecycle().value
+    val current = remember(loc?.href) { vm.tocIndexOf(loc) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
+    LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        itemsIndexed(vm.toc) { i, entry ->
+            val isCurrent = i == current
             Text(
                 entry.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+                color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (isCurrent) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
                     .clickable { vm.publication.locatorFromLink(entry.link)?.let(onGoTo) }
-                    .padding(start = (24 + entry.depth * 16).dp, end = 24.dp, top = 14.dp, bottom = 14.dp),
+                    .padding(start = (16 + entry.depth * 16).dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             )
         }
     }

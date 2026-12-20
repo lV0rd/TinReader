@@ -402,6 +402,14 @@ class ReaderViewModel(
 
     private fun titleOfResource(i: Int): String? = resourceTitles.getOrNull(i)
 
+    /** Index in [toc] of the chapter that contains [loc], or -1 (e.g. before the first chapter). */
+    fun tocIndexOf(loc: Locator?): Int {
+        val idx = resourceIndex(loc)
+        if (idx < 0) return -1
+        val key = publication.readingOrder.getOrNull(chapterStart(idx))?.key() ?: return -1
+        return toc.indexOfFirst { it.link.key() == key }
+    }
+
     /** Start of the next chapter (dir = 1) or end of the previous one (dir = -1). */
     fun adjacentChapter(dir: Int): Locator? {
         val idx = resourceIndex(locator.value)
