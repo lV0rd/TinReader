@@ -2,6 +2,14 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [1.0.1] - 2026-12-20
+
+### Fixed
+- The reader's bottom bar now shows the current chapter's name in books that split a chapter over
+  several files (common in light novels). Before, the name was blank after the chapter's first file.
+- "Page X of Y in chapter", the time left in the chapter, the chapter marks on the progress bar and
+  the previous/next chapter buttons now count the whole chapter instead of a single file.
+
 ## [1.0.0] - 2026-12-19
 
 The first full release of TinReader.

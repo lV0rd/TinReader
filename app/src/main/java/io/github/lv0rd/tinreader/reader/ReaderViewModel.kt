@@ -364,14 +364,49 @@ class ReaderViewModel(
         return publication.readingOrder.indexOfFirst { it.key() == key }
     }
 
-    private fun titleOfResource(i: Int): String? {
-        val link = publication.readingOrder.getOrNull(i) ?: return null
-        return chapterTitles[link.key()] ?: link.title
+    /**
+     * Chapter name for each file in reading order. Many books split a chapter over several files and
+     * list only the first in the table of contents, so a file without its own entry takes the name of
+     * the chapter it continues.
+     */
+    private val resourceTitles: List<String?>
+
+    /** For each file in reading order, the index of the file its chapter starts in. */
+    private val chapterStartOf: List<Int>
+
+    init {
+        var last: String? = null
+        var lastStart = -1
+        val titles = ArrayList<String?>()
+        val starts = ArrayList<Int>()
+        publication.readingOrder.forEachIndexed { i, link ->
+            val own = chapterTitles[link.key()]?.takeIf { it.isNotBlank() }
+            if (own != null || lastStart < 0) { last = own; lastStart = i }
+            titles += own ?: last ?: link.title?.takeIf { it.isNotBlank() }
+            starts += lastStart
+        }
+        resourceTitles = titles
+        chapterStartOf = starts
     }
+
+    private fun chapterStart(i: Int) = chapterStartOf.getOrElse(i) { i }
+
+    /** Files of the chapter that file [i] belongs to. */
+    private fun chapterFiles(i: Int): IntRange {
+        if (i !in chapterStartOf.indices) return i..i
+        val start = chapterStart(i)
+        var end = i
+        while (end + 1 < chapterStartOf.size && chapterStartOf[end + 1] == start) end++
+        return start..end
+    }
+
+    private fun titleOfResource(i: Int): String? = resourceTitles.getOrNull(i)
 
     /** Start of the next chapter (dir = 1) or end of the previous one (dir = -1). */
     fun adjacentChapter(dir: Int): Locator? {
-        val link = publication.readingOrder.getOrNull(resourceIndex(locator.value) + dir) ?: return null
+        val idx = resourceIndex(locator.value)
+        val target = if (dir < 0) chapterStart(idx) - 1 else chapterFiles(idx).last + 1
+        val link = publication.readingOrder.getOrNull(target) ?: return null
         val start = publication.locatorFromLink(link) ?: return null
         return start.copyWithLocations(progression = if (dir < 0) 1.0 else 0.0)
     }
@@ -381,10 +416,12 @@ class ReaderViewModel(
         val idx = resourceIndex(loc)
         val page = loc.locations.position
         val total = pbr.sumOf { it.size }.takeIf { it > 0 }
-        val chapterPages = if (isEpub) pbr.getOrNull(idx) else null
+        val files = chapterFiles(idx)
+        val chapterPages = if (isEpub && idx >= 0) files.flatMap { pbr.getOrNull(it).orEmpty() } else null
         val first = chapterPages?.firstOrNull()?.locations?.position
-        val pageInChapter = if (page != null && first != null) (page - first + 1).coerceIn(1, chapterPages?.size ?: 1) else null
+        val pageInChapter = if (page != null && first != null) (page - first + 1).coerceIn(1, chapterPages.size) else null
         val pagesInChapter = chapterPages?.size?.takeIf { it > 0 }
+        val starts = chapterStartOf.indices.filter { chapterStartOf[it] == it }
         fun minutes(pages: Int?) = pages?.let { ((it * spp) / 60.0).toInt() }
         ProgressInfo(
             chapterTitle = if (isEpub) titleOfResource(idx) ?: loc.title else loc.title,
@@ -395,13 +432,13 @@ class ReaderViewModel(
             bookFraction = loc.locations.totalProgression ?: 0.0,
             minutesLeftChapter = minutes(if (pageInChapter != null && pagesInChapter != null) pagesInChapter - pageInChapter + 1 else null),
             minutesLeftBook = minutes(if (page != null && total != null) total - page + 1 else null),
-            chapterStarts = if (isEpub && pbr.size in 2..120) {
-                pbr.drop(1).mapNotNull { it.firstOrNull()?.locations?.totalProgression?.toFloat() }
+            chapterStarts = if (isEpub && starts.size in 2..120) {
+                starts.drop(1).mapNotNull { pbr.getOrNull(it)?.firstOrNull()?.locations?.totalProgression?.toFloat() }
             } else emptyList(),
-            prevChapterTitle = if (isEpub) titleOfResource(idx - 1) else null,
-            nextChapterTitle = if (isEpub) titleOfResource(idx + 1) else null,
-            hasPrev = isEpub && idx > 0,
-            hasNext = isEpub && idx in 0 until publication.readingOrder.size - 1,
+            prevChapterTitle = if (isEpub) titleOfResource(chapterStart(idx) - 1) else null,
+            nextChapterTitle = if (isEpub) titleOfResource(files.last + 1) else null,
+            hasPrev = isEpub && idx >= 0 && chapterStart(idx) > 0,
+            hasNext = isEpub && idx >= 0 && files.last < publication.readingOrder.size - 1,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
