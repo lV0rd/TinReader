@@ -14,6 +14,7 @@ import io.github.lv0rd.tinreader.data.Book
 import io.github.lv0rd.tinreader.data.BookShelf
 import io.github.lv0rd.tinreader.data.LibraryFolder
 import io.github.lv0rd.tinreader.data.ScanResult
+import io.github.lv0rd.tinreader.data.Series
 import io.github.lv0rd.tinreader.data.Shelf
 import io.github.lv0rd.tinreader.data.ShelfWithCount
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +43,14 @@ enum class ViewMode(private val res: Int) {
 enum class SortMode(private val res: Int) {
     RECENT(R.string.sort_recent), TITLE(R.string.sort_title), AUTHOR(R.string.sort_author), PROGRESS(R.string.sort_progress), CUSTOM(R.string.sort_custom);
     val label: String get() = tr(res)
+}
+
+/** A series and all its volumes, in your order. */
+data class SeriesStack(val series: Series, val volumes: List<Book>) {
+    /** Where you are in it: the volume you're reading, else the first one you haven't finished. */
+    val current: Book get() = volumes.filter { it.lastOpenedAt != null && it.finishedAt == null }.maxByOrNull { it.lastOpenedAt!! }
+        ?: volumes.firstOrNull { it.finishedAt == null } ?: volumes.first()
+    fun number(book: Book) = volumes.indexOfFirst { it.id == book.id } + 1
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,6 +118,57 @@ class LibraryViewModel(private val container: AppContainer, context: Context) : 
             SortMode.CUSTOM -> if (currentShelfId.value != null) filtered else filtered.sortedBy { it.sortOrder }
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val seriesDao = container.db.seriesDao()
+
+    /** Your series, by id. */
+    val stacks: StateFlow<Map<Long, SeriesStack>> = combine(seriesDao.observeAll(), bookDao.observeAll()) { series, all ->
+        val byId = all.filter { it.seriesId != null }.groupBy { it.seriesId!! }
+        series.mapNotNull { s -> byId[s.id]?.let { v -> SeriesStack(s, v.sortedWith(compareBy({ it.seriesPosition }, { it.id }))) } }.associateBy { it.series.id }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** The series sheet that's open. */
+    val openSeries = MutableStateFlow<Long?>(null)
+
+    /** Puts the selected books at the end of a series, in the order you selected them. */
+    fun selectionToSeries(existing: Long?, newName: String) {
+        val ids = selection.value.toList()
+        if (ids.isEmpty()) return
+        val name = newName.trim()
+        if (existing == null && name.isEmpty()) return
+        clearSelection()
+        viewModelScope.launch {
+            container.db.withTransaction {
+                val id = existing ?: seriesDao.insert(Series(name = name))
+                val there = seriesDao.volumes(id)
+                var position = (there.maxOfOrNull { it.seriesPosition } ?: -1L) + 1
+                ids.filter { i -> there.none { it.id == i } }.forEach { seriesDao.place(it, id, position++) }
+                seriesDao.deleteEmpty()
+            }
+        }
+    }
+
+    fun saveVolumeOrder(seriesId: Long, ids: List<Long>) = viewModelScope.launch {
+        container.db.withTransaction { ids.forEachIndexed { i, b -> seriesDao.place(b, seriesId, i.toLong()) } }
+    }
+
+    fun takeOutOfSeries(bookId: Long) = viewModelScope.launch {
+        container.db.withTransaction { seriesDao.place(bookId, null, 0); seriesDao.deleteEmpty() }
+    }
+
+    fun renameSeries(id: Long, name: String) {
+        val clean = name.trim().ifBlank { return }
+        viewModelScope.launch { seriesDao.rename(id, clean) }
+    }
+
+    /** Splits a series back into single books. No book is removed. */
+    fun ungroupSeries(id: Long) = viewModelScope.launch {
+        container.db.withTransaction { seriesDao.release(id); seriesDao.deleteEmpty() }
+    }
+
+    fun toggleAll(ids: List<Long>) {
+        selection.value = selection.value.let { if (it.containsAll(ids)) it - ids.toSet() else it + ids }
+    }
 
     /** For the selected books: shelfId -> how many of them are on that shelf. */
     val selectionMembership: StateFlow<Map<Long, Int>> = selection.flatMapLatest { ids ->

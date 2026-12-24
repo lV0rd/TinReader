@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +73,9 @@ fun ReaderTool.icon(bookmarked: Boolean = false, scroll: Boolean = false): Image
     ReaderTool.AUTO_SCROLL -> Icons.Default.SlowMotionVideo
     ReaderTool.READ_ALOUD -> Icons.Default.RecordVoiceOver
     ReaderTool.SCROLL_MODE -> if (scroll) Icons.Default.AutoStories else Icons.Default.SwapVert
+    ReaderTool.IMAGES -> Icons.Default.PhotoLibrary
+    ReaderTool.CHARACTERS -> Icons.Default.People
+    ReaderTool.MARKER -> Icons.Default.BorderColor
 }
 
 @Composable
@@ -81,6 +85,9 @@ fun ReaderOverlay(
     onGoTo: (Locator) -> Unit,
     onGoToProgression: (Double) -> Unit,
     onShareNotes: () -> Unit,
+    onSaveNotes: () -> Unit,
+    onSaveImage: (org.readium.r2.shared.publication.Link) -> Unit,
+    onOpenNext: () -> Unit,
     onChapter: (Int) -> Unit,
     onReadAloud: () -> Unit,
     onSearchResult: (Locator) -> Unit,
@@ -96,6 +103,7 @@ fun ReaderOverlay(
     val autoScroll by vm.autoScroll.collectAsStateWithLifecycle()
     val ttsActive by vm.ttsActive.collectAsStateWithLifecycle()
 
+    var bottomBarHeight by remember { mutableIntStateOf(0) }
     val available = ReaderTool.entries.filter { it.availableFor(vm) }
     val onTool: (ReaderTool) -> Unit = { tool ->
         when (tool) {
@@ -108,8 +116,17 @@ fun ReaderOverlay(
             ReaderTool.AUTO_SCROLL -> vm.toggleAutoScroll()
             ReaderTool.SCROLL_MODE -> vm.updateSettings(s.copy(scroll = !s.scroll))
             ReaderTool.READ_ALOUD -> if (ttsActive) vm.toggleTtsPlay() else onReadAloud()
+            ReaderTool.IMAGES -> vm.sheet.value = ReaderSheet.Images
+            ReaderTool.CHARACTERS -> vm.sheet.value = ReaderSheet.Characters
+            ReaderTool.MARKER -> { vm.marking.value = true; vm.barsVisible.value = false }
         }
     }
+
+    val marking by vm.marking.collectAsStateWithLifecycle()
+    val brightness by vm.brightnessShown.collectAsStateWithLifecycle()
+    val peek by vm.characterPeek.collectAsStateWithLifecycle()
+    val next by vm.nextVolume.collectAsStateWithLifecycle()
+    val nextDismissed by vm.nextDismissed.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         if (s.footer && !bars) {
@@ -131,8 +148,32 @@ fun ReaderOverlay(
             exit = slideOutVertically { -it } + fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            TopBar(vm, s, available, bookmark != null, onBack, onTool, onShareNotes)
+            Box(Modifier.onSizeChanged { vm.topBarPx = it.height }) {
+                TopBar(vm, s, available, bookmark != null, onBack, onTool, onShareNotes, onSaveNotes)
+            }
         }
+
+        // Stacked above the menus, the read-aloud controls or the footer, whichever is showing.
+        val bottomBar = with(androidx.compose.ui.platform.LocalDensity.current) { bottomBarHeight.toDp() }
+        Column(
+            // The menu's height already includes the navigation bar.
+            Modifier.align(Alignment.BottomCenter).then(if (bars) Modifier else Modifier.navigationBarsPadding())
+                .padding(bottom = (if (bars) maxOf(bottomBar + 10.dp, 160.dp) else 36.dp) + if (ttsActive || (autoScroll && !bars)) 58.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!marking) JumpBackPill(vm, onGo = {
+                vm.jumpOrigin.value?.let { onGoTo(it) }
+                vm.jumpOrigin.value = null
+            })
+            next?.takeIf { !nextDismissed && ((info?.bookFraction ?: 0.0) >= 0.99 || (!vm.isEpub && info?.let { it.page == it.totalPages && it.page != 1 } == true)) }?.let { NextVolumeCard(vm, it, onOpenNext) }
+        }
+        if (marking && !bars) MarkerBar(vm, Modifier.align(Alignment.BottomCenter))
+        peek?.let {
+            val top by vm.peekAtTop.collectAsStateWithLifecycle()
+            CharacterPeek(it, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).safeDrawingPadding())
+        }
+        brightness?.let { BrightnessPill(it, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 48.dp)) }
 
         AnimatedVisibility(
             visible = bars,
@@ -140,10 +181,11 @@ fun ReaderOverlay(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            Surface(tonalElevation = 3.dp, shadowElevation = 6.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+            Surface(tonalElevation = 3.dp, shadowElevation = 6.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), modifier = Modifier.onSizeChanged { vm.bottomBarPx = it.height; bottomBarHeight = it.height }) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 4.dp)) {
                     ProgressSection(info, onGoToProgression, onChapter)
-                    val tools = s.toolbar.filter { it in available }
+                    // PDFs have few tools, so the marker is always at hand there.
+                    val tools = s.toolbar.filter { it in available } + listOf(ReaderTool.MARKER).filter { it in available && it !in s.toolbar }
                     if (tools.isNotEmpty()) {
                         HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -172,8 +214,14 @@ fun ReaderOverlay(
         ReaderSheet.Search -> SearchSheet(vm, onSearchResult)
         ReaderSheet.Toolbar -> ToolbarSheet(vm, available)
         ReaderSheet.ReadAloud -> ReadAloudSheet(vm)
+        ReaderSheet.Images -> ImagesSheet(vm)
+        ReaderSheet.Characters -> CharactersSheet(vm)
         ReaderSheet.None -> Unit
     }
+    val openImage by vm.openImage.collectAsStateWithLifecycle()
+    openImage?.let { ImageViewer(vm, it, onSaveImage) }
+    val character by vm.characterEditor.collectAsStateWithLifecycle()
+    character?.let { CharacterDialog(vm, it) }
 
     editor?.let { HighlightDialog(vm, it) }
     val lookup by vm.lookup.collectAsStateWithLifecycle()
@@ -249,7 +297,8 @@ private fun DictionarySheet(lookup: Lookup, onDismiss: () -> Unit) {
 
 private fun ReaderTool.availableFor(vm: ReaderViewModel) = when (this) {
     ReaderTool.SEARCH -> vm.searchable
-    ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.SCROLL_MODE, ReaderTool.AUTO_SCROLL, ReaderTool.READ_ALOUD -> vm.isEpub
+    ReaderTool.TEXT, ReaderTool.THEMES, ReaderTool.SCROLL_MODE, ReaderTool.AUTO_SCROLL, ReaderTool.READ_ALOUD, ReaderTool.IMAGES -> vm.isEpub
+    ReaderTool.MARKER -> vm.book.format == "pdf"
     else -> true
 }
 
@@ -262,6 +311,7 @@ private fun TopBar(
     onBack: () -> Unit,
     onTool: (ReaderTool) -> Unit,
     onShareNotes: () -> Unit,
+    onSaveNotes: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
@@ -296,6 +346,7 @@ private fun TopBar(
                     }
                     CheckItem(tr(R.string.volume_keys), s.volumeKeys) { vm.updateSettings(s.copy(volumeKeys = it)) }
                     CheckItem(tr(R.string.page_animation), s.pageAnimation) { vm.updateSettings(s.copy(pageAnimation = it)) }
+                    CheckItem(tr(R.string.brightness_swipe), s.brightnessSwipe) { vm.updateSettings(s.copy(brightnessSwipe = it, brightness = if (it) s.brightness else -1f)) }
                     CheckItem(tr(R.string.keep_screen_on), s.keepScreenOn) { vm.updateSettings(s.copy(keepScreenOn = it)) }
                     CheckItem(tr(R.string.reading_footer), s.footer) { vm.updateSettings(s.copy(footer = it)) }
                     if (s.footer) CheckItem(tr(R.string.clock_in_footer), s.clock) { vm.updateSettings(s.copy(clock = it)) }
@@ -309,6 +360,11 @@ private fun TopBar(
                         text = { Text(tr(R.string.export_highlights)) },
                         leadingIcon = { Icon(Icons.Default.IosShare, null) },
                         onClick = { menu = false; onShareNotes() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr(R.string.save_markdown)) },
+                        leadingIcon = { Icon(Icons.Default.Save, null) },
+                        onClick = { menu = false; onSaveNotes() },
                     )
                 }
             }
@@ -464,7 +520,16 @@ private fun ThemesSheet(vm: ReaderViewModel) {
     val bookTheme by vm.bookThemeId.collectAsStateWithLifecycle()
     var thisBook by remember { mutableStateOf(bookTheme != null) }
     var editing by remember { mutableStateOf<ReaderColors?>(null) }
-    val selectedId = if (thisBook) bookTheme ?: s.themeId else s.themeId
+    val auto = s.nightMode != NightMode.OFF && !thisBook
+    // Start with the theme that's showing now.
+    val night by vm.night.collectAsStateWithLifecycle()
+    var nightSlot by remember(night) { mutableStateOf(night) }
+    val selectedId = when {
+        thisBook -> bookTheme ?: s.themeId
+        auto && nightSlot -> s.nightThemeId
+        else -> s.themeId
+    }
+    val pick: (String) -> Unit = { id -> if (auto && nightSlot) vm.pickNightTheme(id) else vm.pickTheme(id, thisBook) }
     var textured by remember { mutableStateOf(vm.colors.value.texture != null) }
 
     ModalBottomSheet(onDismissRequest = { vm.sheet.value = ReaderSheet.None }) {
@@ -483,6 +548,15 @@ private fun ThemesSheet(vm: ReaderViewModel) {
                 }
             }
 
+            if (!thisBook) NightSection(vm)
+            if (auto) {
+                Label(tr(R.string.choose_theme_for))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(selected = !nightSlot, onClick = { nightSlot = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(tr(R.string.day)) }
+                    SegmentedButton(selected = nightSlot, onClick = { nightSlot = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr(R.string.night)) }
+                }
+            }
+
             PrimaryTabRow(selectedTabIndex = if (textured) 1 else 0) {
                 Tab(!textured, onClick = { textured = false }, text = { Text(tr(R.string.solid_colors)) })
                 Tab(textured, onClick = { textured = true }, text = { Text(tr(R.string.textured)) })
@@ -495,7 +569,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
             Label(tr(R.string.presets))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 (if (textured) ReaderThemes.textured else ReaderThemes.presets).forEach { t ->
-                    ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) })
+                    ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { pick(t.id) })
                 }
             }
 
@@ -512,7 +586,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     custom.forEach { t ->
-                        ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { vm.pickTheme(t.id, thisBook) }, onLongClick = { editing = t })
+                        ThemeSwatch(t, t.id == selectedId, s.textureStrength, onClick = { pick(t.id) }, onLongClick = { editing = t })
                     }
                 }
                 Text(tr(R.string.long_press_theme), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -524,7 +598,7 @@ private fun ThemesSheet(vm: ReaderViewModel) {
         ThemeEditorDialog(
             initial = t,
             isNew = custom.none { it.id == t.id },
-            onSave = { vm.saveCustomTheme(it); vm.pickTheme(it.id, thisBook); editing = null },
+            onSave = { vm.saveCustomTheme(it); pick(it.id); editing = null },
             onDelete = { vm.deleteCustomTheme(t.id); editing = null },
             onDismiss = { editing = null },
         )
@@ -674,20 +748,23 @@ private fun TextSheet(vm: ReaderViewModel) {
                     icon = { Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp)) }) { Text(tr(R.string.scrolling)) }
             }
             if (s.scroll) {
-                Text(tr(R.string.keep_scrolling_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SwitchSetting(tr(R.string.seamless), tr(R.string.seamless_desc), s.seamless) { update(s.copy(seamless = it)) }
+                if (!s.seamless) Text(tr(R.string.keep_scrolling_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             Label(tr(R.string.font))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReaderFont.entries.forEach { f ->
                     FilterChip(
-                        selected = s.font == f,
-                        onClick = { update(s.copy(font = f)) },
+                        selected = s.font == f && s.customFont == null,
+                        onClick = { update(s.copy(font = f, customFont = null)) },
                         label = { Text(f.label) },
-                        leadingIcon = if (s.font == f) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
+                        leadingIcon = if (s.font == f && s.customFont == null) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
                     )
                 }
             }
+
+            MyFontsSection(vm)
 
             SliderSetting(tr(R.string.text_size), s.fontSize, 0.6..2.5, "${(s.fontSize * 100).roundToInt()}%") { update(s.copy(fontSize = it)) }
 
@@ -1103,6 +1180,7 @@ private fun ReadAloudControl(vm: ReaderViewModel, modifier: Modifier) {
             }
             IconButton(onClick = { vm.ttsSkip(1) }) { Icon(Icons.Default.FastForward, tr(R.string.next_sentence)) }
             TextButton(onClick = { vm.sheet.value = ReaderSheet.ReadAloud }) { Text("%.2gx".format(s.ttsSpeed).replace(Regex("[.,]0x$"), "x")) }
+            sleepLabel(vm)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
             IconButton(onClick = vm::stopTts) { Icon(Icons.Default.Close, tr(R.string.stop_reading_aloud)) }
         }
     }
@@ -1124,6 +1202,7 @@ private fun ReadAloudSheet(vm: ReaderViewModel) {
                     Text(tr(R.string.tool_read_aloud), style = MaterialTheme.typography.titleLarge)
                     SliderSetting(tr(R.string.speed), s.ttsSpeed, 0.5..2.5, "%.2fx".format(s.ttsSpeed)) { vm.updateSettings(vm.settings.value.copy(ttsSpeed = it)) }
                     SliderSetting(tr(R.string.pitch), s.ttsPitch, 0.5..1.5, "%.2f".format(s.ttsPitch)) { vm.updateSettings(vm.settings.value.copy(ttsPitch = it)) }
+                    SleepTimerSection(vm)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Label(tr(R.string.voice))
                         Spacer(Modifier.weight(1f))

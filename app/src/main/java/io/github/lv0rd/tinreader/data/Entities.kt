@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "books", indices = [Index("sourceUri")])
+@Entity(tableName = "books", indices = [Index("sourceUri"), Index("seriesId")])
 data class Book(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -28,6 +28,38 @@ data class Book(
     @ColumnInfo(defaultValue = "0") val sortOrder: Long = System.currentTimeMillis(),
     /** When you finished it: set by you, or automatically at 99%. Null = not finished. */
     val finishedAt: Long? = null,
+    /** The series you put it in; null = none. Never set automatically. */
+    val seriesId: Long? = null,
+    /** Your order of volumes in the series. */
+    @ColumnInfo(defaultValue = "0") val seriesPosition: Long = 0,
+)
+
+/** A series you made: its volumes show as one stack in the library. */
+@Entity(tableName = "series")
+data class Series(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Who's who: a note about a character. Shown in every volume of the series the book is in. */
+@Entity(
+    tableName = "characters",
+    foreignKeys = [ForeignKey(
+        entity = Book::class,
+        parentColumns = ["id"],
+        childColumns = ["bookId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("bookId")],
+)
+data class CharacterNote(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bookId: Long,
+    val name: String,
+    val note: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(

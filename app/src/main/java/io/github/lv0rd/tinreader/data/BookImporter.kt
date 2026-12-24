@@ -126,7 +126,7 @@ class BookImporter(private val context: Context, private val container: AppConta
 
     /** Removes a book from the library. Only the app's own copies are deleted; files in your folders are left alone. */
     suspend fun delete(book: Book) = withContext(Dispatchers.IO) {
-        container.db.bookDao().delete(book)
+        removeRow(book)
         if (book.filePath.isNotEmpty()) File(book.filePath).delete()
         if (book.sourceUri != null) excluded.edit().putBoolean(book.sourceUri, true).apply()
         book.coverPath?.let { File(it).delete() }
@@ -134,9 +134,19 @@ class BookImporter(private val context: Context, private val container: AppConta
 
     /** Removes books without excluding them (used when a whole folder is removed). */
     suspend fun forget(book: Book) = withContext(Dispatchers.IO) {
-        container.db.bookDao().delete(book)
+        removeRow(book)
         if (book.filePath.isNotEmpty()) File(book.filePath).delete()
         book.coverPath?.let { File(it).delete() }
+    }
+
+    private suspend fun removeRow(book: Book) {
+        // Character notes belong to the whole series: hand them to another volume before this one goes.
+        book.seriesId?.let { sid ->
+            container.db.seriesDao().volumes(sid).firstOrNull { it.id != book.id }?.let { container.db.characterDao().move(book.id, it.id) }
+        }
+        container.db.statsDao().reassign(book.id, book.removedId())
+        container.db.bookDao().delete(book)
+        container.db.seriesDao().deleteEmpty()
     }
 
     private fun displayName(uri: Uri): String? =
@@ -144,3 +154,16 @@ class BookImporter(private val context: Context, private val container: AppConta
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             ?: uri.lastPathSegment
 }
+
+/** How a book is recognized on another phone or in a backup. */
+fun bookKey(title: String, author: String?, format: String) =
+    "${title.trim().lowercase()}|${author.orEmpty().trim().lowercase()}|$format"
+
+/** Stand-in id for the reading time of a book that isn't in the library: always negative, same on every phone. */
+fun removedBookId(key: String): Long {
+    var h = 1125899906842597L
+    for (c in key) h = 31 * h + c.code
+    return -((h and Long.MAX_VALUE).coerceAtLeast(1L))
+}
+
+fun Book.removedId() = removedBookId(bookKey(title, author, format))

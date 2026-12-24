@@ -2,6 +2,41 @@
 
 All notable changes to TinReader. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [1.1.0] - 2026-12-24
+
+A big one. Updating keeps your books, positions, highlights, shelves and settings, and backups made with
+older versions still restore.
+
+### Added
+- **Seamless chapters**: in scrolling mode the next chapter follows right under the last one, with no
+  stop in between. Flings, auto scroll and the volume keys all carry on through. Prefer the old way?
+  Turn it off in Text & layout
+- **Series**: select the volumes of a series and put them together. They share one stacked card in your
+  library, the order is yours, and when you finish a volume the next one is offered. Nothing is ever
+  grouped for you
+- **Pictures**: tap an illustration to see it full screen, zoom in and save it. **Pictures** in the menu
+  shows every picture in the book. The top and bottom of the screen still open the menus
+- **Characters**: select a name and tap **Character** to write down who they are. Select the name again
+  later to see your note. All volumes of a series share their characters
+- **Highlights in PDFs**: tap **Highlight**, pick a color and drag over the text. On Android 15 and newer
+  it follows the words; on older phones and scanned pages it marks the area
+- **Your own fonts**: add any TTF or OTF file in Text & layout
+- **Automatic night theme**: switch between a day and a night theme with your phone or on a schedule.
+  A theme set for one book still wins
+- **Daily goal** and a **yearly recap** in Reading stats
+- **Sleep timer** for read aloud: 10 to 60 minutes, or the end of the chapter
+- **Brightness**: slide a finger along the left edge of the page. Slide down past the end to go back to
+  the phone's brightness
+- **Back to page…**: after a jump (contents, search, a link, the slider) one tap brings you back
+- **Save notes as a file**: your highlights, notes and characters as a Markdown file
+
+### Changed
+- The previous chapter button now opens that chapter at its start instead of its end
+
+### Fixed
+- Comics and PDFs with fewer than 100 pages are now marked as finished when you reach the last page
+- Reading time of books you had removed was counted again each time you synced or restored a backup
+
 ## [1.0.2] - 2026-12-20
 
 ### Changed

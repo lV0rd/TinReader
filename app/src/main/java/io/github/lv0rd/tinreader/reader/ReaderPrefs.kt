@@ -79,8 +79,17 @@ enum class ReaderTool(private val res: Int) {
     HIGHLIGHTS(R.string.tool_highlights),
     AUTO_SCROLL(R.string.tool_auto_scroll),
     READ_ALOUD(R.string.tool_read_aloud),
-    SCROLL_MODE(R.string.tool_scroll_mode);
+    SCROLL_MODE(R.string.tool_scroll_mode),
+    IMAGES(R.string.tool_images),
+    CHARACTERS(R.string.tool_characters),
+    MARKER(R.string.tool_marker);
 
+    val label: String get() = tr(res)
+}
+
+/** When the night theme takes over from the day theme. */
+enum class NightMode(private val res: Int) {
+    OFF(R.string.night_off), PHONE(R.string.night_phone), SCHEDULE(R.string.night_schedule);
     val label: String get() = tr(res)
 }
 
@@ -113,14 +122,33 @@ data class ReaderSettings(
     val ttsVoice: String? = null,
     /** Pages slide when you tap or press a key to turn them. Off: they change instantly. */
     val pageAnimation: Boolean = true,
+    /** File name of a font you added; null = use [font]. */
+    val customFont: String? = null,
+    /** Scroll mode runs straight into the next chapter. Off: pull past the end to change chapter. */
+    val seamless: Boolean = true,
+    val nightMode: NightMode = NightMode.OFF,
+    val nightThemeId: String = "DARK",
+    /** Minutes after midnight. */
+    val nightStart: Int = 20 * 60,
+    val nightEnd: Int = 7 * 60,
+    /** Slide a finger along the left edge to change the brightness while reading. */
+    val brightnessSwipe: Boolean = true,
+    /** 0..1, or -1 to follow the phone. */
+    val brightness: Float = -1f,
 ) {
+    fun isNight(phoneDark: Boolean, minuteOfDay: Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }): Boolean = when (nightMode) {
+        NightMode.OFF -> false
+        NightMode.PHONE -> phoneDark
+        NightMode.SCHEDULE -> if (nightStart <= nightEnd) minuteOfDay in nightStart until nightEnd else minuteOfDay >= nightStart || minuteOfDay < nightEnd
+    }
+
     // A textured theme leaves the page color unset: the book's page is then transparent (see ReaderActivity)
     // and the texture drawn behind it shows through.
     fun toEpubPreferences(colors: ReaderColors) = EpubPreferences(
         theme = if (colors.isDark && colors.texture == null) Theme.DARK else Theme.LIGHT,
         backgroundColor = if (colors.texture == null) Color(colors.background.toInt()) else null,
         textColor = Color(colors.foreground.toInt()),
-        fontFamily = font.css?.let { FontFamily(it) },
+        fontFamily = customFont?.let { FontFamily(FontStore.family(it)) } ?: font.css?.let { FontFamily(it) },
         fontSize = fontSize,
         lineHeight = lineHeight,
         pageMargins = pageMargins,
@@ -130,7 +158,7 @@ data class ReaderSettings(
     )
 }
 
-class ReaderPrefsStore(context: Context) {
+class ReaderPrefsStore(context: Context, private val fonts: FontStore) {
     private val sp = context.getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
     private val _settings = MutableStateFlow(load())
 
@@ -166,12 +194,24 @@ class ReaderPrefsStore(context: Context) {
             .putFloat("ttsPitch", s.ttsPitch.toFloat())
             .putString("ttsVoice", s.ttsVoice)
             .putBoolean("pageAnimation", s.pageAnimation)
+            .putString("customFont", s.customFont)
+            .putBoolean("seamless", s.seamless)
+            .putString("nightMode", s.nightMode.name)
+            .putString("nightTheme", s.nightThemeId)
+            .putInt("nightStart", s.nightStart)
+            .putInt("nightEnd", s.nightEnd)
+            .putBoolean("brightnessSwipe", s.brightnessSwipe)
+            .putFloat("brightness", s.brightness)
             .apply()
     }
 
     /** Find a theme by id among presets and your own. */
     fun resolve(id: String?): ReaderColors? =
         id?.let { i -> ReaderThemes.all.firstOrNull { it.id == i } ?: _customThemes.value.firstOrNull { it.id == i } }
+
+    /** The theme to show: the book's own if it has one, otherwise your day or night theme. */
+    fun active(bookTheme: String?, night: Boolean, s: ReaderSettings = _settings.value): ReaderColors =
+        resolve(bookTheme) ?: resolve(if (night) s.nightThemeId else s.themeId) ?: ReaderThemes.presets.first()
 
     fun saveCustomTheme(theme: ReaderColors) {
         val list = _customThemes.value.toMutableList()
@@ -243,6 +283,14 @@ class ReaderPrefsStore(context: Context) {
             ttsPitch = sp.getFloat("ttsPitch", d.ttsPitch.toFloat()).toDouble(),
             ttsVoice = sp.getString("ttsVoice", null),
             pageAnimation = sp.getBoolean("pageAnimation", d.pageAnimation),
+            customFont = sp.getString("customFont", null)?.takeIf { fonts.has(it) },
+            seamless = sp.getBoolean("seamless", d.seamless),
+            nightMode = runCatching { NightMode.valueOf(sp.getString("nightMode", null)!!) }.getOrDefault(d.nightMode),
+            nightThemeId = sp.getString("nightTheme", null) ?: d.nightThemeId,
+            nightStart = sp.getInt("nightStart", d.nightStart),
+            nightEnd = sp.getInt("nightEnd", d.nightEnd),
+            brightnessSwipe = sp.getBoolean("brightnessSwipe", d.brightnessSwipe),
+            brightness = sp.getFloat("brightness", d.brightness),
         )
     }
 }

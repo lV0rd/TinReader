@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.lv0rd.tinreader.AppContainer
 import io.github.lv0rd.tinreader.data.Book
 import io.github.lv0rd.tinreader.data.Bookmark
+import io.github.lv0rd.tinreader.data.CharacterNote
 import io.github.lv0rd.tinreader.data.Highlight
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -49,10 +51,18 @@ sealed interface ReaderSheet {
     data object Toolbar : ReaderSheet
     data object Highlights : ReaderSheet
     data object ReadAloud : ReaderSheet
+    data object Images : ReaderSheet
+    data object Characters : ReaderSheet
 }
 
 /** A highlight being created (from a text selection) or edited (tapped in the text). */
 data class HighlightEditor(val existing: Highlight?, val locator: Locator, val text: String)
+
+/** A character note being written ([existing] = null: a new one). */
+data class CharacterEditor(val existing: CharacterNote?, val name: String)
+
+/** When read-aloud stops by itself. */
+data class SleepTimer(val minutes: Int?, val endsAt: Long?) { val endOfChapter get() = minutes == null }
 
 data class TocEntry(val link: Link, val title: String, val depth: Int)
 
@@ -120,9 +130,25 @@ class ReaderViewModel(
     val customThemes: StateFlow<List<ReaderColors>> = prefs.customThemes
     /** A theme picked for this book only (null = the theme for all books). */
     val bookThemeId = MutableStateFlow(prefs.bookTheme(book.id))
-    val colors: StateFlow<ReaderColors> = combine(settings, customThemes, bookThemeId) { s, _, bookTheme ->
-        prefs.resolve(bookTheme) ?: prefs.resolve(s.themeId) ?: ReaderThemes.presets.first()
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, prefs.resolve(prefs.bookTheme(book.id)) ?: prefs.resolve(settings.value.themeId) ?: ReaderThemes.presets.first())
+    /** The phone is in dark mode (set by the screen, which restarts when that changes). */
+    val phoneDark = MutableStateFlow(false)
+    private val minuteOfDay = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(java.time.LocalTime.now().let { it.hour * 60 + it.minute })
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
+    val night: StateFlow<Boolean> = combine(settings, phoneDark, minuteOfDay) { s, dark, minute -> s.isNight(dark, minute) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.value.isNight(false))
+    val colors: StateFlow<ReaderColors> = combine(settings, customThemes, bookThemeId, night) { s, _, bookTheme, isNight ->
+        prefs.active(bookTheme, isNight, s)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, prefs.active(prefs.bookTheme(book.id), settings.value.isNight(false)))
+
+    fun pickNightTheme(id: String) {
+        bookThemeId.value = null
+        prefs.setBookTheme(book.id, null)
+        updateSettings(settings.value.copy(nightThemeId = id))
+    }
 
     fun pickTheme(id: String, thisBookOnly: Boolean) {
         if (thisBookOnly) {
@@ -141,6 +167,7 @@ class ReaderViewModel(
         prefs.deleteCustomTheme(id)
         if (bookThemeId.value == id) { bookThemeId.value = null; prefs.setBookTheme(book.id, null) }
         if (settings.value.themeId == id) updateSettings(settings.value.copy(themeId = "LIGHT"))
+        if (settings.value.nightThemeId == id) updateSettings(settings.value.copy(nightThemeId = "DARK"))
     }
 
     // ---- Auto scroll ----
@@ -165,6 +192,31 @@ class ReaderViewModel(
     val ttsFollow = MutableSharedFlow<Locator>(extraBufferCapacity = 1)
     val ttsVoices = MutableStateFlow<List<AndroidTtsEngine.Voice>>(emptyList())
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    val sleepTimer = MutableStateFlow<SleepTimer?>(null)
+    private var sleepJob: Job? = null
+
+    /** Stops reading aloud after [minutes], or at the end of the chapter if null. */
+    fun setSleepTimer(minutes: Int?) {
+        clearSleepTimer()
+        val endsAt = minutes?.let { android.os.SystemClock.elapsedRealtime() + it * 60_000L }
+        sleepTimer.value = SleepTimer(minutes, endsAt)
+        sleepJob = viewModelScope.launch {
+            if (endsAt != null) {
+                while (android.os.SystemClock.elapsedRealtime() < endsAt) kotlinx.coroutines.delay(1_000)
+            } else {
+                val from = tocIndexOf(ttsUtterance.value ?: locator.value)
+                ttsUtterance.filterNotNull().first { tocIndexOf(it) != from }
+            }
+            stopTts()
+        }
+    }
+
+    fun clearSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepTimer.value = null
+    }
 
     private var tts: TtsNavigator<AndroidTtsSettings, AndroidTtsPreferences, AndroidTtsEngine.Error, AndroidTtsEngine.Voice>? = null
     private var ttsJobs = emptyList<Job>()
@@ -241,6 +293,7 @@ class ReaderViewModel(
     fun ttsGo(locator: Locator) { tts?.go(locator) }
 
     fun stopTts() {
+        sleepTimer.value = null
         TtsPlayback.stop()
         ttsJobs.forEach { it.cancel() }
         ttsJobs = emptyList()
@@ -249,6 +302,9 @@ class ReaderViewModel(
         ttsActive.value = false
         ttsPlaying.value = false
         ttsUtterance.value = null
+        // Last, because the timer itself may be what's stopping the voice.
+        sleepJob?.cancel()
+        sleepJob = null
         if (sheet.value == ReaderSheet.ReadAloud) sheet.value = ReaderSheet.None
     }
 
@@ -359,6 +415,23 @@ class ReaderViewModel(
         toc.forEach { e -> putIfAbsent(e.link.key(), e.title) }
     }
 
+    /** On the last page of a comic or PDF. Their progress is that of the page's top, so short ones never get to 99%. */
+    fun onLastPage(): Boolean {
+        val total = positionsByResource.value.sumOf { it.size }
+        return !isEpub && total > 1 && locator.value?.locations?.position == total
+    }
+
+    /** Reading-order position of the file a page address points to, or -1. */
+    fun resourceIndexOfUrl(url: String?): Int {
+        val path = url?.substringAfter("readium/publication/", "")?.substringBefore('#')?.substringBefore('?').orEmpty()
+        if (path.isEmpty()) return -1
+        return resourceIndexByPath.getOrPut(path) {
+            val plain = android.net.Uri.decode(path)
+            publication.readingOrder.indexOfFirst { android.net.Uri.decode(it.key()).trimStart('/') == plain }
+        }
+    }
+    private val resourceIndexByPath = HashMap<String, Int>()
+
     private fun resourceIndex(loc: Locator?): Int {
         val key = loc?.key() ?: return -1
         return publication.readingOrder.indexOfFirst { it.key() == key }
@@ -411,12 +484,13 @@ class ReaderViewModel(
     }
 
     /** Start of the next chapter (dir = 1) or end of the previous one (dir = -1). */
-    fun adjacentChapter(dir: Int): Locator? {
+    fun adjacentChapter(dir: Int, atStart: Boolean = false): Locator? {
         val idx = resourceIndex(locator.value)
-        val target = if (dir < 0) chapterStart(idx) - 1 else chapterFiles(idx).last + 1
+        val before = chapterStart(idx) - 1
+        val target = if (dir > 0) chapterFiles(idx).last + 1 else if (atStart && before >= 0) chapterStart(before) else before
         val link = publication.readingOrder.getOrNull(target) ?: return null
         val start = publication.locatorFromLink(link) ?: return null
-        return start.copyWithLocations(progression = if (dir < 0) 1.0 else 0.0)
+        return start.copyWithLocations(progression = if (dir < 0 && !atStart) 1.0 else 0.0)
     }
 
     val progress: StateFlow<ProgressInfo?> = combine(locator, positionsByResource, secondsPerPage) { loc, pbr, spp ->
@@ -465,9 +539,109 @@ class ReaderViewModel(
                 container.readerPrefs.secondsPerPage = updated
             }
         }
+        val turned = prev != null && page > prev && page - prev <= 3
+        // Once you're reading on from the new place, the way back is no longer needed.
+        if (turned && jumpOrigin.value != null && ++turnsSinceJump >= 3) jumpOrigin.value = null
         noteActivity(pageTurned = prev != null && page > prev && page - prev <= 3)
         lastPage = page
         lastPageTime = now
+    }
+
+    // ---- Back to where you were ----
+
+    /** Where you were before jumping around the book; null = no jump to undo. */
+    val jumpOrigin = MutableStateFlow<Locator?>(null)
+    private var turnsSinceJump = 0
+
+    fun rememberPlace() {
+        turnsSinceJump = 0
+        if (jumpOrigin.value == null) jumpOrigin.value = locator.value
+    }
+
+    // ---- Pictures ----
+    val images by lazy { BookImages(publication) }
+    /** The picture shown full screen (its place in [BookImages.links]); null = none. */
+    val openImage = MutableStateFlow<Int?>(null)
+
+    // ---- Characters ----
+    private val characterDao = container.db.characterDao()
+    val characters = characterDao.observe(book.id).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val characterEditor = MutableStateFlow<CharacterEditor?>(null)
+    /** The note shown when you select a name you've written about. */
+    val characterPeek = MutableStateFlow<CharacterNote?>(null)
+    /** The selected name is low on the page, so its note goes to the top. */
+    val peekAtTop = MutableStateFlow(false)
+
+    private fun cleanName(s: String) = s.trim().trim { !it.isLetterOrDigit() }.replace(Regex("['’]s$"), "").replace(Regex("\\s+"), " ")
+
+    fun findCharacter(selection: String): CharacterNote? {
+        val name = cleanName(selection)
+        if (name.isEmpty()) return null
+        val list = characters.value
+        return list.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            ?: name.takeIf { it.length >= 3 }?.let { n -> list.firstOrNull { c -> c.name.split(' ', '-', '·', '・').any { it.equals(n, ignoreCase = true) } } }
+    }
+
+    fun openCharacter(selection: String) {
+        val name = cleanName(selection)
+        if (name.isEmpty()) return
+        characterPeek.value = null
+        characterEditor.value = CharacterEditor(findCharacter(name), name.take(80))
+    }
+
+    fun saveCharacter(existing: CharacterNote?, name: String, note: String) = viewModelScope.launch {
+        val clean = name.trim().ifBlank { return@launch }
+        if (existing == null) characterDao.insert(CharacterNote(bookId = book.id, name = clean, note = note.trim()))
+        else characterDao.update(existing.copy(name = clean, note = note.trim(), updatedAt = System.currentTimeMillis()))
+    }
+
+    fun deleteCharacter(c: CharacterNote) = viewModelScope.launch { characterDao.delete(c) }
+
+    // ---- Series ----
+    /** The volume after this one, if you put the book in a series. */
+    val nextVolume = MutableStateFlow<Book?>(null)
+    val nextDismissed = MutableStateFlow(false)
+
+    // ---- Fonts ----
+    val fonts: StateFlow<List<String>> = container.fonts.names
+
+    fun addFont(uri: android.net.Uri) = viewModelScope.launch {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { container.fonts.import(uri) }
+            .onSuccess { updateSettings(settings.value.copy(customFont = it)) }
+            .onFailure { messages.tryEmit(it.message ?: tr(R.string.import_failed)) }
+    }
+
+    fun deleteFont(name: String) {
+        if (settings.value.customFont == name) updateSettings(settings.value.copy(customFont = null))
+        container.fonts.delete(name)
+    }
+
+    // ---- Shared with the screen ----
+    /** Shown while you slide the brightness (-1 = the phone's own). */
+    val brightnessShown = MutableStateFlow<Float?>(null)
+    /** Heights of the menus and the marking bar, so touches on them aren't taken for scrolling. */
+    var topBarPx = 0
+    var bottomBarPx = 0
+    var markBarPx = 0
+
+    // ---- Marking PDFs ----
+    val marking = MutableStateFlow(false)
+    val markColor = MutableStateFlow(HighlightColors.first())
+
+    fun addPdfHighlight(mark: PdfMark) = viewModelScope.launch {
+        val base = positionsByResource.value.flatten().getOrNull(mark.page) ?: return@launch
+        val loc = base.withRects(mark.rects)
+        highlightDao.insert(
+            Highlight(
+                bookId = book.id,
+                locatorJson = loc.toJsonString(),
+                text = mark.text.ifBlank { tr(R.string.marked_area, mark.page + 1) },
+                color = markColor.value,
+                note = null,
+                chapter = base.title,
+                progression = base.locations.totalProgression ?: 0.0,
+            )
+        )
     }
 
     /** The bookmark at the current page, if any. */
@@ -477,6 +651,12 @@ class ReaderViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
+        viewModelScope.launch {
+            nextVolume.value = book.seriesId?.let { sid ->
+                val volumes = container.db.seriesDao().volumes(sid)
+                volumes.getOrNull(volumes.indexOfFirst { it.id == book.id } + 1)?.takeIf { volumes.any { v -> v.id == book.id } }
+            }
+        }
         // Save reading time every half minute.
         viewModelScope.launch {
             while (true) {
@@ -497,7 +677,7 @@ class ReaderViewModel(
                     locatorJson = loc.toJsonString(),
                 )
                 // Reaching 99% counts as finished (you can undo it in the library).
-                if (progression >= 0.99) container.db.bookDao().markFinishedIfUnset(book.id)
+                if (progression >= 0.99 || onLastPage()) container.db.bookDao().markFinishedIfUnset(book.id)
                 io.github.lv0rd.tinreader.widget.ContinueReadingWidget.refresh(container.app)
             }
         }
@@ -566,6 +746,11 @@ class ReaderViewModel(
             appendLine("> ${h.text.replace("\n", "\n> ")}")
             h.note?.let { appendLine(); appendLine(it) }
             appendLine()
+        }
+        if (characters.value.isNotEmpty()) {
+            appendLine("## ${tr(R.string.tool_characters)}")
+            appendLine()
+            characters.value.forEach { c -> appendLine("- **${c.name}**: ${c.note.replace("\n", "\n  ")}") }
         }
     }
 }

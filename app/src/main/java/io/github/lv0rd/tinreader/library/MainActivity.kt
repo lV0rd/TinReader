@@ -27,7 +27,7 @@ import io.github.lv0rd.tinreader.widget.ContinueReadingWidget
 import kotlinx.coroutines.launch
 
 /** Screens reached from the side menu. */
-enum class Screen { LIBRARY, STATS, SEARCH, CATALOGS, BACKUP }
+enum class Screen { LIBRARY, STATS, SEARCH, CATALOGS, BACKUP, RECAP }
 
 class MainActivity : ComponentActivity() {
 
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by themeStore.settings.collectAsStateWithLifecycle()
             var screen by rememberSaveable { mutableStateOf(Screen.LIBRARY) }
-            BackHandler(screen != Screen.LIBRARY) { screen = Screen.LIBRARY }
+            BackHandler(screen != Screen.LIBRARY) { screen = if (screen == Screen.RECAP) Screen.STATS else Screen.LIBRARY }
             val back = { screen = Screen.LIBRARY }
             TinReaderTheme(theme) {
                 when (screen) {
@@ -68,7 +68,8 @@ class MainActivity : ComponentActivity() {
                         onOpen = { book -> openBook(book) },
                         onNavigate = { screen = it },
                     )
-                    Screen.STATS -> StatsScreen(container, onBack = back)
+                    Screen.STATS -> StatsScreen(container, onBack = back, onRecap = { screen = Screen.RECAP })
+                    Screen.RECAP -> io.github.lv0rd.tinreader.screens.RecapScreen(container, onBack = { screen = Screen.STATS })
                     Screen.SEARCH -> BookSearchScreen(container, onBack = back, onOpen = { book, loc -> openBook(book, loc) })
                     Screen.CATALOGS -> CatalogScreen(container, onBack = back)
                     Screen.BACKUP -> BackupScreen(container, onBack = back)

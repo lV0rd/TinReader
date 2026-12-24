@@ -140,6 +140,10 @@ fun LibraryScreen(
     val membership by vm.selectionMembership.collectAsStateWithLifecycle()
     val arranging by vm.arranging.collectAsStateWithLifecycle()
 
+    val stacks by vm.stacks.collectAsStateWithLifecycle()
+    val openSeries by vm.openSeries.collectAsStateWithLifecycle()
+    var seriesPicker by remember { mutableStateOf(false) }
+
     val snackbar = remember { SnackbarHostState() }
     var sortMenu by remember { mutableStateOf(false) }
     var mainMenu by remember { mutableStateOf(false) }
@@ -207,7 +211,7 @@ fun LibraryScreen(
             when {
                 selecting -> TopAppBar(
                     navigationIcon = { IconButton(onClick = vm::clearSelection) { Icon(Icons.Default.Close, tr(R.string.cancel_selection)) } },
-                    title = { Text(tr(R.string.n_selected, selection.size), style = MaterialTheme.typography.titleMedium) },
+                    title = { Text("${selection.size}", style = MaterialTheme.typography.titleMedium) },
                     actions = {
                         IconButton(onClick = vm::selectAll) { Icon(Icons.Default.SelectAll, tr(R.string.select_all)) }
                         val allFinished = books.filter { it.id in selection }.all { it.finishedAt != null }
@@ -217,6 +221,7 @@ fun LibraryScreen(
                                 if (allFinished) tr(R.string.mark_not_finished) else tr(R.string.mark_finished),
                             )
                         }
+                        IconButton(onClick = { seriesPicker = true }) { Icon(Icons.Default.AutoAwesomeMotion, tr(R.string.put_in_series)) }
                         IconButton(onClick = { shelfPicker = true }) { Icon(Icons.Default.LibraryAdd, tr(R.string.add_to_shelves)) }
                         if (currentShelfId != null) {
                             IconButton(onClick = vm::removeSelectionFromCurrentShelf) {
@@ -325,6 +330,9 @@ fun LibraryScreen(
                     viewMode = viewMode,
                     selection = selection,
                     arranging = arranging,
+                    stacks = stacks,
+                    onOpenSeries = { vm.openSeries.value = it },
+                    onToggleAll = vm::toggleAll,
                     onOpen = onOpen,
                     onToggle = vm::toggleSelected,
                     onOrderChanged = vm::saveBookOrder,
@@ -365,6 +373,25 @@ fun LibraryScreen(
             onRescan = { foldersSheet = false; vm.rescanFolders() },
             onRemove = vm::removeFolder,
             onDismiss = { foldersSheet = false },
+        )
+    }
+
+    openSeries?.let { stacks[it] }?.let { stack ->
+        SeriesSheet(
+            stack = stack,
+            onOpen = { vm.openSeries.value = null; onOpen(it) },
+            onReorder = { vm.saveVolumeOrder(stack.series.id, it) },
+            onTakeOut = { vm.takeOutOfSeries(it.id) },
+            onRename = { vm.renameSeries(stack.series.id, it) },
+            onUngroup = { vm.openSeries.value = null; vm.ungroupSeries(stack.series.id) },
+            onDismiss = { vm.openSeries.value = null },
+        )
+    }
+    if (seriesPicker && selecting) {
+        SeriesPickerDialog(
+            stacks = stacks.values.toList(),
+            onPick = { id, name -> vm.selectionToSeries(id, name); seriesPicker = false },
+            onDismiss = { seriesPicker = false },
         )
     }
 
@@ -604,6 +631,9 @@ private fun BookGrid(
     viewMode: ViewMode,
     selection: Set<Long>,
     arranging: Boolean,
+    stacks: Map<Long, SeriesStack>,
+    onOpenSeries: (Long) -> Unit,
+    onToggleAll: (List<Long>) -> Unit,
     onOpen: (Book) -> Unit,
     onToggle: (Long) -> Unit,
     onOrderChanged: (List<Long>) -> Unit,
@@ -627,6 +657,18 @@ private fun BookGrid(
         withSections -> books.filter { it.finishedAt != null }.sortedByDescending { it.finishedAt } +
             books.filter { it.lastOpenedAt == null && it.finishedAt == null }
         else -> books
+    }
+
+    // Volumes of a series share one card, at the place of the first of them in your order.
+    val grouped: Map<Long, List<Book>> = if (withSections) books.filter { it.seriesId != null && it.seriesId in stacks }.groupBy { it.seriesId!! } else emptyMap()
+    val entries: List<Any> = if (grouped.isEmpty()) rest else buildList {
+        val seen = HashSet<Long>()
+        for (b in rest) {
+            val s = b.seriesId?.let { stacks[it] }
+            if (s == null) add(b) else if (seen.add(s.series.id)) add(s)
+        }
+        // A series whose books are all being read right now still gets its card.
+        addAll(0, grouped.keys.filter { it !in seen }.map { stacks.getValue(it) })
     }
 
     val click: (Book) -> Unit = { book ->
@@ -653,7 +695,7 @@ private fun BookGrid(
     ) {
         hero?.let { book ->
             item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
-                HeroCard(book, book.id in selection, { click(book) }, { longClick(book) })
+                HeroCard(book, book.seriesId?.let { stacks[it] }, book.id in selection, { click(book) }, { longClick(book) })
             }
         }
         if (alsoReading.isNotEmpty()) {
@@ -661,12 +703,22 @@ private fun BookGrid(
                 ReadingRow(alsoReading, viewMode, selection, selecting, click, longClick)
             }
         }
-        if (hero != null && rest.isNotEmpty()) {
+        if (hero != null && entries.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "rest-header") {
-                SectionHeader(tr(R.string.library), rest.size)
+                SectionHeader(tr(R.string.library), entries.size)
             }
         }
-        items(rest, key = { it.id }) { book ->
+        items(entries, key = { if (it is SeriesStack) "s${it.series.id}" else (it as Book).id }) { entry ->
+            if (entry is SeriesStack) {
+                val ids = grouped[entry.series.id].orEmpty().sortedBy { it.seriesPosition }.map { it.id }
+                SeriesCard(
+                    entry, viewMode, selected = ids.isNotEmpty() && selection.containsAll(ids), selecting = selecting,
+                    onClick = { if (selecting) onToggleAll(ids) else onOpenSeries(entry.series.id) },
+                    onLongClick = { onToggleAll(ids) },
+                )
+                return@items
+            }
+            val book = entry as Book
             ReorderableItem(reorderState, key = book.id) { dragging ->
                 val handle = Modifier.draggableHandle(onDragStopped = { onOrderChanged(local.map { it.id }) })
                 if (viewMode == ViewMode.LIST) {
@@ -690,7 +742,7 @@ private fun SectionHeader(title: String, count: Int) {
 /** Big "Continue reading" card for the book you read last. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HeroCard(book: Book, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun HeroCard(book: Book, stack: SeriesStack?, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
     Box(
@@ -716,6 +768,13 @@ private fun HeroCard(book: Book, selected: Boolean, onClick: () -> Unit, onLongC
                 Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = c.onPrimaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                 book.author?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = c.onPrimaryContainer.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                stack?.let {
+                    Text(
+                        it.series.name + " · " + tr(R.string.book_n_of, it.number(book), it.volumes.size),
+                        style = MaterialTheme.typography.labelMedium, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -904,7 +963,7 @@ private fun BookRow(
 }
 
 @Composable
-private fun Cover(book: Book, compact: Boolean) {
+internal fun Cover(book: Book, compact: Boolean) {
     if (book.coverPath != null) {
         AsyncImage(
             model = File(book.coverPath),
@@ -927,7 +986,7 @@ private fun Cover(book: Book, compact: Boolean) {
 }
 
 @Composable
-private fun SelectionMark(selected: Boolean, modifier: Modifier, small: Boolean = false) {
+internal fun SelectionMark(selected: Boolean, modifier: Modifier, small: Boolean = false) {
     Icon(
         if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
         contentDescription = if (selected) tr(R.string.selected) else tr(R.string.not_selected),

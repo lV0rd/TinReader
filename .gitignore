@@ -13,3 +13,5 @@ build.log
 *.jks
 *.keystore
 keystore.properties
+.kotlin/
+build-rel.log

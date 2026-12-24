@@ -23,8 +23,8 @@ android {
         applicationId = "io.github.lv0rd.tinreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.2"
+        versionCode = 15
+        versionName = "1.1.0"
     }
 
     ksp {
@@ -96,6 +96,9 @@ dependencies {
     implementation("org.readium.kotlin-toolkit:readium-navigator:$readium")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-document:$readium")
     implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium-navigator:$readium")
+    // The PDF view Readium already ships, needed directly to draw highlights on it.
+    implementation("com.github.marain87:AndroidPdfViewer:3.2.8")
+    implementation("com.github.marain87:PdfiumAndroid:1.9.8")
     implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:$readium")
     // Read-aloud controls on the lock screen and in notifications
     implementation("androidx.media3:media3-session:1.7.1")

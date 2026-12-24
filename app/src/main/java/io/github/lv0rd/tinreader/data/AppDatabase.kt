@@ -69,6 +69,58 @@ interface BookDao {
     suspend fun delete(book: Book)
 }
 
+@Dao
+interface SeriesDao {
+    @Query("SELECT * FROM series ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<Series>>
+
+    @Query("SELECT * FROM series")
+    suspend fun all(): List<Series>
+
+    @Insert
+    suspend fun insert(series: Series): Long
+
+    @Query("UPDATE series SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
+    @Query("SELECT * FROM books WHERE seriesId = :id ORDER BY seriesPosition, id")
+    suspend fun volumes(id: Long): List<Book>
+
+    @Query("UPDATE books SET seriesId = :seriesId, seriesPosition = :position WHERE id = :bookId")
+    suspend fun place(bookId: Long, seriesId: Long?, position: Long)
+
+    @Query("UPDATE books SET seriesId = NULL, seriesPosition = 0 WHERE seriesId = :id")
+    suspend fun release(id: Long)
+
+    @Query("DELETE FROM series WHERE id NOT IN (SELECT seriesId FROM books WHERE seriesId IS NOT NULL)")
+    suspend fun deleteEmpty()
+}
+
+@Dao
+interface CharacterDao {
+    /** Notes for a book, and for the other volumes of its series. */
+    @Query(
+        "SELECT * FROM characters WHERE bookId = :bookId OR bookId IN " +
+            "(SELECT id FROM books WHERE seriesId = (SELECT seriesId FROM books WHERE id = :bookId)) ORDER BY name COLLATE NOCASE"
+    )
+    fun observe(bookId: Long): Flow<List<CharacterNote>>
+
+    @Query("SELECT * FROM characters")
+    suspend fun all(): List<CharacterNote>
+
+    @Insert
+    suspend fun insert(note: CharacterNote): Long
+
+    @Update
+    suspend fun update(note: CharacterNote)
+
+    @Delete
+    suspend fun delete(note: CharacterNote)
+
+    @Query("UPDATE characters SET bookId = :to WHERE bookId = :from")
+    suspend fun move(from: Long, to: Long)
+}
+
 data class ShelfWithCount(@Embedded val shelf: Shelf, val bookCount: Int)
 data class ShelfMembership(val shelfId: Long, val n: Int)
 
@@ -162,6 +214,26 @@ interface StatsDao {
     @Query("SELECT bookId, SUM(seconds) AS seconds, SUM(pages) AS pages, MAX(day) AS lastDay FROM reading_days GROUP BY bookId ORDER BY seconds DESC")
     fun observeBooks(): Flow<List<BookTotal>>
 
+    /** Moves the reading time of a removed book to a stable id, so syncing never counts it twice. */
+    @Query("UPDATE OR REPLACE reading_days SET bookId = :to WHERE bookId = :from")
+    suspend fun reassign(from: Long, to: Long)
+
+    /**
+     * Versions before 1.1 copy the reading time of removed books under a new id on every sync. Such a copy
+     * matches the original exactly, so only one of them is kept.
+     */
+    @Query(
+        "DELETE FROM reading_days WHERE bookId < 0 AND EXISTS (SELECT 1 FROM reading_days o WHERE o.day = reading_days.day " +
+            "AND o.seconds = reading_days.seconds AND o.pages = reading_days.pages AND o.bookId < 0 AND o.bookId > reading_days.bookId)"
+    )
+    suspend fun dropCopies()
+
+    @Query("SELECT DISTINCT bookId FROM reading_days WHERE bookId > 0 AND bookId NOT IN (SELECT id FROM books)")
+    suspend fun orphans(): List<Long>
+
+    @Query("SELECT * FROM reading_days")
+    fun observeAll(): Flow<List<ReadingDay>>
+
     @Query("SELECT * FROM reading_days")
     suspend fun all(): List<ReadingDay>
 }
@@ -200,8 +272,8 @@ interface BookmarkDao {
 }
 
 @Database(
-    entities = [Book::class, Highlight::class, Bookmark::class, Shelf::class, BookShelf::class, LibraryFolder::class, ReadingDay::class],
-    version = 4,
+    entities = [Book::class, Highlight::class, Bookmark::class, Shelf::class, BookShelf::class, LibraryFolder::class, ReadingDay::class, Series::class, CharacterNote::class],
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -211,8 +283,30 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun shelfDao(): ShelfDao
     abstract fun folderDao(): FolderDao
     abstract fun statsDao(): StatsDao
+    abstract fun seriesDao(): SeriesDao
+    abstract fun characterDao(): CharacterDao
 
     companion object {
+        /** v4 -> v5: series and character notes. Only adds; everything you have stays as it is. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `seriesId` INTEGER")
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `seriesPosition` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_books_seriesId` ON `books` (`seriesId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `series` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `characters` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`bookId` INTEGER NOT NULL, `name` TEXT NOT NULL, `note` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_characters_bookId` ON `characters` (`bookId`)")
+            }
+        }
+
         /** v3 -> v4: reading stats. */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {

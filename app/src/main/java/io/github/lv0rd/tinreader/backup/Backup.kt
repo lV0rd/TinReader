@@ -10,7 +10,12 @@ import io.github.lv0rd.tinreader.data.Book
 import io.github.lv0rd.tinreader.data.BookShelf
 import io.github.lv0rd.tinreader.data.Bookmark
 import io.github.lv0rd.tinreader.data.Highlight
+import io.github.lv0rd.tinreader.data.CharacterNote
+import io.github.lv0rd.tinreader.data.Series
 import io.github.lv0rd.tinreader.data.Shelf
+import io.github.lv0rd.tinreader.data.bookKey
+import io.github.lv0rd.tinreader.data.removedBookId
+import io.github.lv0rd.tinreader.data.removedId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -41,6 +46,8 @@ class BackupManager(private val context: Context, private val container: AppCont
     // ---- Export ----
 
     suspend fun export(out: OutputStream, includeFiles: Boolean) = withContext(Dispatchers.IO) {
+        db.statsDao().orphans().forEach { db.statsDao().reassign(it, -it - 1) }
+        val seriesNames = db.seriesDao().all().associate { it.id to it.name }
         val books = db.bookDao().all()
         val json = JSONObject()
             .put("app", "TinReader")
@@ -56,6 +63,8 @@ class BackupManager(private val context: Context, private val container: AppCont
                     .put("progression", b.progression).put("locatorJson", b.locatorJson)
                     .put("addedAt", b.addedAt).put("lastOpenedAt", b.lastOpenedAt).put("sortOrder", b.sortOrder)
                     .put("finishedAt", b.finishedAt).put("sourceUri", b.sourceUri)
+                    // Added in 1.1; older versions skip these.
+                    .put("series", b.seriesId?.let { seriesNames[it] }).put("seriesPosition", b.seriesPosition)
                     .put("theme", readerPrefs.getString("book_theme_${b.id}", null))
                 if (includeFiles) {
                     val ext = if (b.filePath.isNotEmpty()) b.filePath.substringAfterLast('.', b.format) else b.format
@@ -103,6 +112,16 @@ class BackupManager(private val context: Context, private val container: AppCont
             json.put("days", JSONArray().apply {
                 db.statsDao().all().forEach { put(JSONObject().put("day", it.day).put("bookId", it.bookId).put("seconds", it.seconds).put("pages", it.pages)) }
             })
+            json.put("characters", JSONArray().apply {
+                db.characterDao().all().forEach {
+                    put(JSONObject().put("bookId", it.bookId).put("name", it.name).put("note", it.note).put("createdAt", it.createdAt).put("updatedAt", it.updatedAt))
+                }
+            })
+            if (includeFiles) container.fonts.files().forEach { f ->
+                zip.putNextEntry(ZipEntry("fonts/${f.name}"))
+                f.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
             json.put("settings", JSONObject().apply {
                 for (name in SETTINGS_FILES) put(name, dumpPrefs(prefs(name)))
             })
@@ -136,16 +155,15 @@ class BackupManager(private val context: Context, private val container: AppCont
         }
     }
 
-    private fun key(title: String, author: String?, format: String) =
-        "${title.trim().lowercase()}|${author.orEmpty().trim().lowercase()}|$format"
-
     private suspend fun merge(json: JSONObject, zip: ZipFile, restoreSettings: Boolean): RestoreResult {
         val bookDao = db.bookDao()
         val local = bookDao.all()
         val byUri = local.filter { it.sourceUri != null }.associateBy { it.sourceUri!! }
-        val byKey = local.associateBy { key(it.title, it.author, it.format) }
+        val byKey = local.associateBy { bookKey(it.title, it.author, it.format) }
         val idMap = mutableMapOf<Long, Long>()
         val themes = mutableMapOf<Long, String>()
+        val missingIds = mutableMapOf<Long, Long>()
+        val inSeries = mutableListOf<Triple<Long, String, Long>>()
         var matched = 0; var added = 0; var missing = 0
 
         val books = json.optJSONArray("books") ?: JSONArray()
@@ -154,7 +172,7 @@ class BackupManager(private val context: Context, private val container: AppCont
             val title = o.getString("title")
             val author = o.optStringOrNull("author")
             val format = o.getString("format")
-            val existing = o.optStringOrNull("sourceUri")?.let { byUri[it] } ?: byKey[key(title, author, format)]
+            val existing = o.optStringOrNull("sourceUri")?.let { byUri[it] } ?: byKey[bookKey(title, author, format)]
             val localId: Long
             if (existing != null) {
                 matched++
@@ -177,7 +195,7 @@ class BackupManager(private val context: Context, private val container: AppCont
                     zip.getInputStream(e).use { inp -> f.outputStream().use { inp.copyTo(it) } }
                     f
                 }
-                if (filePath == null) { missing++; continue }
+                if (filePath == null) { missing++; missingIds[o.getLong("id")] = removedBookId(bookKey(title, author, format)); continue }
                 var coverPath = o.optStringOrNull("cover")?.let { zip.getEntry(it) }?.let { e ->
                     val f = File(coversDir, "${UUID.randomUUID()}.jpg")
                     zip.getInputStream(e).use { inp -> f.outputStream().use { inp.copyTo(it) } }
@@ -197,6 +215,7 @@ class BackupManager(private val context: Context, private val container: AppCont
             }
             idMap[o.getLong("id")] = localId
             o.optStringOrNull("theme")?.let { themes[localId] = it }
+            if (existing?.seriesId == null) o.optStringOrNull("series")?.let { inSeries += Triple(localId, it, o.optLong("seriesPosition")) }
         }
 
         var highlightCount = 0
@@ -223,6 +242,28 @@ class BackupManager(private val context: Context, private val container: AppCont
                     BookShelf(bookId = b, shelfId = s, position = o.optLong("position"))
                 }
                 shelfDao.addBooks(links)
+            }
+
+            // Series: same name = same series. A book you already put in one stays there.
+            val seriesDao = db.seriesDao()
+            val seriesIds = seriesDao.all().associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+            for ((bookId, name, position) in inSeries) {
+                val id = seriesIds.getOrPut(name.trim().lowercase()) { seriesDao.insert(Series(name = name)) }
+                seriesDao.place(bookId, id, position)
+            }
+            val existingCharacters = db.characterDao().all().associateBy { "${it.bookId}|${it.name.trim().lowercase()}" }.toMutableMap()
+            json.optJSONArray("characters")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val b = idMap[o.getLong("bookId")] ?: continue
+                    val name = o.getString("name")
+                    val key = "$b|${name.trim().lowercase()}"
+                    val theirs = CharacterNote(bookId = b, name = name, note = o.optString("note"), createdAt = o.optLong("createdAt"), updatedAt = o.optLong("updatedAt"))
+                    val mine = existingCharacters[key]
+                    // The latest version of a note wins.
+                    if (mine == null) existingCharacters[key] = theirs.copy(id = db.characterDao().insert(theirs))
+                    else if (theirs.updatedAt > mine.updatedAt) db.characterDao().update(theirs.copy(id = mine.id))
+                }
             }
 
             val existingHighlights = db.highlightDao().all().map { "${it.bookId}|${it.locatorJson}" }.toHashSet()
@@ -255,16 +296,22 @@ class BackupManager(private val context: Context, private val container: AppCont
                     bookmarkCount++
                 }
             }
+            val here = db.bookDao().all().associate { it.removedId() to it.id }
             json.optJSONArray("days")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val theirId = o.getLong("bookId")
                     // Time on books that aren't here still counts in your totals.
-                    val b = idMap[theirId] ?: -kotlin.math.abs(theirId) - 1
+                    // Ids for removed books are the same everywhere, so repeated syncs don't add up.
+                    val b = idMap[theirId] ?: missingIds[theirId] ?: if (theirId < 0) here[theirId] ?: theirId else -theirId - 1
                     db.statsDao().merge(o.getLong("day"), b, o.optLong("seconds"), o.optInt("pages"))
                 }
+                db.statsDao().dropCopies()
             }
         }
+
+        val fontEntries = zip.entries().asSequence().filter { it.name.startsWith("fonts/") && !it.isDirectory }.toList()
+        for (e in fontEntries) zip.getInputStream(e).use { container.fonts.restore(e.name.substringAfterLast('/'), it) }
 
         if (restoreSettings) {
             json.optJSONObject("settings")?.let { settings ->

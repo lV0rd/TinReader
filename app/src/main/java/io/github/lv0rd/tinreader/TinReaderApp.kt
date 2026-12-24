@@ -37,7 +37,7 @@ class TinReaderApp : Application() {
 /** Simple manual dependency container. */
 class AppContainer(context: Context) {
     val db: AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "tinreader.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
         .build()
 
     private val httpClient = DefaultHttpClient()
@@ -55,7 +55,8 @@ class AppContainer(context: Context) {
     /** For work that must finish even when a screen closes (saving stats, syncing). */
     val appScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     val appTheme = AppThemeStore(context)
-    val readerPrefs = ReaderPrefsStore(context)
+    val fonts = io.github.lv0rd.tinreader.reader.FontStore(context)
+    val readerPrefs = ReaderPrefsStore(context, fonts)
     val importer = BookImporter(context, this)
     val folderScanner = FolderScanner(context, this)
     val readerRepository = ReaderRepository(this)
@@ -76,7 +77,9 @@ class AppContainer(context: Context) {
             is Try.Success -> r.value
             is Try.Failure -> return null
         }
-        return when (val r = publicationOpener.open(asset, allowUserInteraction = false)) {
+        return when (val r = publicationOpener.open(asset, allowUserInteraction = false, onCreatePublication = {
+            container = org.readium.r2.shared.util.data.CompositeContainer(container, fonts.container)
+        })) {
             is Try.Success -> r.value
             is Try.Failure -> {
                 asset.close()
